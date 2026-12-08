@@ -143,12 +143,23 @@ def assess_supplied_pilot(investment,csv_text):
         raise ValueError("Recorded investment evidence integrity check failed")
     rows=parse_observations(csv_text,investment["plan_id"])
     result=evaluate_pilot(rows)
+    if result["status"]=="benefit_demonstrated_under_assumptions":
+        result["status"]="supplied_benefit_screen_met"
+    # Independently supplied observations do not erase a failed planning gate.
+    planning_checks={k:v for k,v in investment["checks"].items() if k!="simulated_pilot"}
+    result["planning_status"]=investment["status"]
+    result["planning_checks"]=planning_checks
+    result["decision_status"]=("review_required" if result["status"]!="supplied_benefit_screen_met"
+                               or any(v["status"]!="met" for v in planning_checks.values())
+                               else "candidate_for_further_review")
+    result["limitations"]=[s for s in result["limitations"] if not s.startswith("Handling change")]
+    result["limitations"].append("Handling change uses the supplied handling minutes as provided; inclusion of review work has not been independently established.")
     result.update(schema="insurflow-supplied-pilot-v1",dataset_id=investment["dataset_id"],
                   plan_id=investment["plan_id"],investment_evidence_id=investment["evidence_id"],
                   reason=investment["reason"],option=investment["option"],
                   observation_count=len(rows),observation_fingerprint=fingerprint(rows),
                   source="supplied synthetic observations; source and allocation not independently verified")
-    result["limitations"].append("No simulated treatment effects are used in this evaluation. The plan ID is a declared association, not proof of treatment delivery or randomisation. Do not upload real policy or personal data.")
+    result["limitations"].append("No simulated treatment effects are used in this evaluation. The plan ID is a declared association, not proof of treatment delivery or randomisation. Do not upload real policy or personal data. No deployment is authorised.")
     result["evidence_id"]=fingerprint(result)
     return result
 

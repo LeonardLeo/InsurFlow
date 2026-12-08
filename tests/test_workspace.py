@@ -100,13 +100,13 @@ class WorkspaceTests(unittest.TestCase):
     def test_staffing_peak(self):
         r=self.read("/api/staffing?contacts=100&profile=morning_peak")
         self.assertEqual(r["assumptions"]["profile"],"morning_peak")
-    def post(self,path,payload,origin=None):
+    def post(self,path,payload,origin=None,expected=201):
         headers={"Content-Type":"application/json"}
         if origin:
             headers["Origin"]=origin
         req=Request(self.base+path,data=json.dumps(payload).encode(),headers=headers,method="POST")
         with urlopen(req,timeout=30) as r:
-            self.assertEqual(r.status,201)
+            self.assertEqual(r.status,expected)
             return json.load(r)
     def test_linked_api(self):
         a=self.read("/api/linked")
@@ -166,3 +166,63 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as err:
                 self.read("/api/evidence?"+q)
             self.assertEqual(err.exception.code,422)
+    def sample_investment(self):
+        from test_investment_evidence import example_plan
+        p=example_plan()
+        r=self.post("/api/investment-evidence",{"plan":p},expected=200)
+        saved=self.post("/api/investment-evidence",{"plan":p,"evidence_id":r["evidence_id"]})
+        return p,r,saved["audit"]["id"]
+    def test_investment_preview_and_record(self):
+        from test_investment_evidence import example_plan
+        p=example_plan()
+        before=self.read("/api/history?kind=investment")["entries"]
+        r=self.post("/api/investment-evidence",{"plan":p},expected=200)
+        self.assertEqual(before,self.read("/api/history?kind=investment")["entries"])
+        with self.assertRaises(HTTPError) as err:
+            self.post("/api/investment-evidence",{"plan":p,"evidence_id":"invalid"})
+        self.assertEqual(err.exception.code,422)
+        saved=self.post("/api/investment-evidence",{"plan":p,"evidence_id":r["evidence_id"]})
+        repeated=self.post("/api/investment-evidence",{"plan":p,"evidence_id":r["evidence_id"]})
+        self.assertEqual(saved["audit"]["id"],repeated["audit"]["id"])
+        self.assertTrue(repeated["audit"]["already_recorded"])
+        self.assertEqual(self.read("/api/history?kind=investment")["entries"][0]["result"],r)
+    def test_investment_matches_visible_comparison(self):
+        j=self.read("/api/joint?contacts=100&reach=0.55&investment=12345&profile=morning_peak")
+        plan={"reason":j["reason"],"strategy":"combined","demand":j["demand"],"intervention":j["intervention"],
+              "current_agents":j["options"][0]["agents"],"alternative_agents":j["options"][1]["agents"],
+              "servicing_share":j["servicing_share"],"annual_shifts":j["annual_shifts"],
+              "gates":{"min_service_level":.8,"max_abandonment":.1,"max_annual_cost_change":0}}
+        r=self.post("/api/investment-evidence",{"plan":plan},expected=200)
+        self.assertEqual(r["simulation"],j)
+    def test_supplied_pilot_preview_and_record(self):
+        _,r,entry=self.sample_investment()
+        from insurflow.investment_evidence import demo_csv
+        csv=demo_csv(r["plan_id"],"small")
+        body={"investment_id":entry,"csv":csv}
+        before=self.read("/api/history?kind=supplied_pilot")["entries"]
+        preview=self.post("/api/pilot-observations",body,expected=200)
+        self.assertEqual(preview["status"],"insufficient_evidence")
+        self.assertEqual(before,self.read("/api/history?kind=supplied_pilot")["entries"])
+        saved=self.post("/api/pilot-observations",{**body,"evidence_id":preview["evidence_id"]})
+        repeated=self.post("/api/pilot-observations",{**body,"evidence_id":preview["evidence_id"]})
+        self.assertEqual(saved["audit"]["id"],repeated["audit"]["id"])
+        self.assertTrue(repeated["audit"]["already_recorded"])
+        self.assertNotIn("csv",self.read("/api/history?kind=supplied_pilot")["entries"][0]["result"])
+    def test_supplied_pilot_rejects_wrong_plan_and_unrecorded(self):
+        from insurflow.investment_evidence import demo_csv
+        _,r,entry=self.sample_investment()
+        for body in ({"investment_id":entry,"csv":demo_csv("a"*64,"small")},
+                     {"investment_id":999999,"csv":demo_csv(r["plan_id"],"small")},
+                     {"investment_id":entry,"csv":"name,email\nexample,test\n"}):
+            with self.assertRaises(HTTPError) as err:
+                self.post("/api/pilot-observations",body,expected=200)
+            self.assertEqual(err.exception.code,422)
+    def test_benchmark_template(self):
+        _,r,entry=self.sample_investment()
+        with urlopen(self.base+"/api/pilot-template?investment_id="+str(entry)+"&scenario=harm",timeout=30) as response:
+            self.assertEqual(response.headers.get_content_type(),"text/csv")
+            csv=response.read().decode()
+        result=self.post("/api/pilot-observations",{"investment_id":entry,"csv":csv},expected=200)
+        self.assertEqual(result["status"],"customer_outcomes_review")
+        self.assertEqual(result["observation_count"],4000)
+        self.assertEqual(result["plan_id"],r["plan_id"])

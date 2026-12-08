@@ -82,3 +82,9 @@ See [linked evidence and verification](docs/linked-evidence.md) for the data pro
 ## Build a decision dossier
 
 The executive overview ranks recorded fallback workload by handling minutes and shows affected cases, distinct policies and cohort rates. A known failure category opens the decision laboratory. Select a predefined intervention to build a dossier with its comparison, a matching simulated pilot, exact assumptions and evidence fingerprint. A dossier can be recorded once for the same dataset and configuration or exported as JSON. It does not authorise a deployment. See [decision evidence](docs/decision-evidence.md).
+
+## Preserve an investment case and evaluate supplied pilot data
+
+Run an Investment strategy comparison, then select Digital only or Combined technology and staffing in **Preserve this business case**. Preview the case, review its service, abandonment and expenditure thresholds, and record the exact configuration. The comparison and evidence record use the same model inputs. Export the record as JSON.
+
+In Benefit verification, select the recorded investment and download a synthetic benchmark CSV or upload a compatible synthetic file. The evaluator uses the supplied outcomes directly. It does not regenerate them from the planning assumptions. Previewing does not record a result; recording checks the preview fingerprint again. Duplicate evidence is retained once. No real policy data or personal data should be uploaded. See [investment evidence and supplied pilot observations](docs/investment-evidence.md).

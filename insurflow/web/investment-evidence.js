@@ -80,13 +80,13 @@ function suppliedPilotPanel(){
   if(file.files[0].size>600000){status.textContent="CSV exceeds 600 KB limit.";return;}
   run.disabled=true;s.disabled=true;file.disabled=true;out.replaceChildren();delete out.dataset.state;status.textContent="Evaluating supplied observations…";
   try{const body={investment_id:Number(s.value),csv:await file.files[0].text()};const d=await evidenceRequest("/api/pilot-observations",body);
-   const summary=node("section",null,"evidence-summary");summary.append(node("h3",label(d.status)),metrics([["Supplied observations",num(d.observation_count)],["Fallback change",pp(d.cohorts.all.fallback?.change_pp)],["Resolution lower bound",pp(d.cohorts.all.resolution?.lower_pp)]]));
+   const summary=node("section",null,"evidence-summary");summary.append(node("h3",label(d.status)),node("p","Combined review: "+label(d.decision_status),"note"),metrics([["Supplied observations",num(d.observation_count)],["Fallback change",pp(d.cohorts.all.fallback?.change_pp)],["Resolution lower bound",pp(d.cohorts.all.resolution?.lower_pp)]]));
    out.append(summary,plot("Supplied fallback change",Object.entries(d.cohorts).map(([k,r])=>[label(k),r.fallback?.change_pp,r.fallback?.lower_pp,r.fallback?.upper_pp]),pp,true),
     table("Supplied pilot cohort checks",["Cohort","Treatment / control","Resolution lower bound","Sample gate"],Object.entries(d.cohorts).map(([k,r])=>[label(k),num(r.treatment_n)+" / "+num(r.control_n),pp(r.resolution?.lower_pp),r.sufficient?"Met":"Insufficient"])),
-    node("p",d.source+". Observation fingerprint "+d.observation_fingerprint.slice(0,16),"note"),node("p",d.limitations.join(" "),"note"));
+    table("Planning checks retained",["Gate","Status"],Object.entries(d.planning_checks).map(([k,v])=>[label(k),label(v.status)])),node("p",d.source+". Observation fingerprint "+d.observation_fingerprint.slice(0,16),"note"),node("p",d.limitations.join(" "),"note"));
    const actions=node("div",null,"evidence-actions"),save=node("button","Record supplied pilot","action"),download=node("button","Export supplied pilot report","secondary-action");
    save.type=download.type="button";actions.append(save,download);out.append(actions);out.dataset.state="loaded";status.textContent="Supplied pilot assessed. No deployment authorised.";
-   save.addEventListener("click",async()=>{save.disabled=true;try{const saved=await evidenceRequest("/api/pilot-observations",{...body,evidence_id:d.evidence_id});status.textContent="Recorded supplied pilot #"+saved.audit.id;}catch(err){status.textContent="Unable to record pilot: "+err.message;}finally{save.disabled=false;}});
+   save.addEventListener("click",async()=>{save.disabled=true;try{const saved=await evidenceRequest("/api/pilot-observations",{...body,evidence_id:d.evidence_id});status.textContent="Recorded supplied pilot #"+saved.audit.id;if(history.open)await refreshHistory("supplied_pilot",history);}catch(err){status.textContent="Unable to record pilot: "+err.message;}finally{save.disabled=false;}});
    download.addEventListener("click",()=>exportFile("supplied-pilot-"+d.evidence_id.slice(0,12)+".json",JSON.stringify(d,null,2)));
   }catch(err){out.dataset.state="error";status.textContent="Unable to evaluate CSV: "+err.message;}finally{run.disabled=false;s.disabled=false;file.disabled=false;}
  });

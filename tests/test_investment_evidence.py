@@ -43,7 +43,7 @@ class InvestmentEvidenceTests(unittest.TestCase):
         p=copy.deepcopy(self.plan);p["intervention"]["success"]=1.1
         with self.assertRaises(ValueError):normalise_plan(p)
     def test_independent_benchmark_scenarios(self):
-        for scenario,status in (("safe","benefit_demonstrated_under_assumptions"),("harm","customer_outcomes_review"),
+        for scenario,status in (("safe","supplied_benefit_screen_met"),("harm","customer_outcomes_review"),
                                ("small","insufficient_evidence"),("no_benefit","benefit_not_demonstrated")):
             with self.subTest(scenario=scenario):
                 report=assess_supplied_pilot(self.evidence,demo_csv(self.evidence["plan_id"],scenario))
@@ -64,3 +64,22 @@ class InvestmentEvidenceTests(unittest.TestCase):
         self.assertEqual(assess_supplied_pilot(self.evidence,csv),assess_supplied_pilot(self.evidence,"\n".join([head,*reversed(rows)])+"\n"))
         r=copy.deepcopy(self.evidence);r["status"]="altered"
         with self.assertRaises(ValueError):assess_supplied_pilot(r,csv)
+    def test_supplied_benefit_does_not_clear_planning_failure(self):
+        p=copy.deepcopy(self.plan)
+        p["gates"]["max_annual_cost_change"]=-10000000
+        r=build_investment_evidence(self.book,self.rows,p,runs=3)
+        supplied=assess_supplied_pilot(r,demo_csv(r["plan_id"],"safe"))
+        self.assertEqual(supplied["status"],"supplied_benefit_screen_met")
+        self.assertEqual(supplied["decision_status"],"review_required")
+        self.assertEqual(supplied["planning_checks"]["expenditure"]["status"],"review")
+    def test_csv_limits_and_blank(self):
+        for value in ("", "x"*600001):
+            with self.assertRaises(ValueError):
+                parse_observations(value,self.evidence["plan_id"])
+    def test_zero_demand_insufficient_service(self):
+        p=copy.deepcopy(self.plan)
+        p["demand"]["contacts"]=0
+        r=build_investment_evidence(self.book,self.rows,p,runs=3)
+        self.assertEqual(r["checks"]["service"]["status"],"insufficient")
+        self.assertEqual(r["checks"]["abandonment"]["status"],"insufficient")
+        self.assertNotEqual(r["status"],"simulated_checks_met")
