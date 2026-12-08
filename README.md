@@ -64,3 +64,11 @@ python -m insurflow.workspace --customers 1000 --port 8090
 ```
 
 Open http://127.0.0.1:8090 in your browser. The four views show business performance, recorded digital failures, intervention comparisons and reconciliation. The business overview and servicing analysis use separate fictional samples. Integration uses the mock API contract in process; the separate ingestion command demonstrates HTTP transport. The workspace is a local research prototype without user authentication. Do not expose it to external networks or use real customer information.
+
+## Connected decisions and policy billing
+
+The **Investment strategy** workspace compares the current operation, staffing changes, digital repair and a combined approach. It uses a selected servicing contact share to transfer an assumed diversion rate to the contact centre. It estimates expenditure, including technology and review costs, without adding the same released capacity as cash savings. The capacity planning and investment views support uniform, morning-peak and split-peak demand profiles.
+
+The **Policy and billing** workspace builds a projected renewal chain and a twelve-instalment ledger. Original synthetic payment receipts are preserved; subsequent receipts are explicitly assumed paid. Cancellation is simplified to a daily pro-rata adjustment. The ledger reconciles in integer pence: billed minus collected equals outstanding minus credit balances. This is not actual insurance accounting, a complete administration system, or a live Guidewire integration.
+
+Read [the modelling notes](docs/connected-decisions.md) before interpreting the figures. Browser acceptance captures the workspaces using Chromium on desktop and mobile. Intermediate runs may be superseded by newer commits on the same ref.
