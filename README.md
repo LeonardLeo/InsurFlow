@@ -103,3 +103,7 @@ python -m insurflow.workspace --customers 1000 --port 8090 --source-port 8080
 The integration centre can demonstrate changed content and mixed source revision failures even where record counts still match. See [source integrity and monitoring](docs/source-monitoring.md). This is not a live insurer or Guidewire adapter.
 
 Recorded investment cases and supplied pilot evaluations can also be exported as a standalone printable management brief. The report includes all strategy comparisons, decision checks, selected assumptions, evidence fingerprints and limitations. Open the HTML file in a browser and use the browser print command for a paper or PDF copy. The report is not a deployment authorisation.
+
+## Contract changes and robust investment search
+
+Policy and billing includes a separate contract projection: effective-date cover, excess, risk and contact values with signed earned-premium adjustments. Choose an individual policy to inspect its versions or preview a hypothetical amendment. Source invoices and receipts remain untouched. The Investment strategy workspace can search up to six staffing levels, with and without the configured digital intervention, across a base scenario and two stress scenarios. Candidates must satisfy the service, abandonment, expenditure and customer outcome screens in every scenario. The result may contain no feasible option. See [contract and stress modelling](docs/contracts-stress.md).

@@ -277,3 +277,37 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as err:
             self.read("/api/executive-report?investment_id=999999")
         self.assertEqual(err.exception.code,422)
+    def test_contract_projection_api(self):
+        d=self.read("/api/contracts")
+        t=d["totals"]
+        self.assertEqual(t["base_earned_pence"]+t["net_adjustment_pence"],t["amended_earned_pence"])
+        r=self.read("/api/contracts?policy_id="+d["preview"][0]["policy_id"])
+        date=r["versions"][0]["effective_from"]
+        on=self.read("/api/contracts?policy_id="+r["policy_id"]+"&date="+date)
+        self.assertEqual(on["state_on_date"],r["versions"][0]["state"])
+    def test_contract_hypothetical_no_source_mutation(self):
+        d=self.read("/api/contracts")
+        p=d["preview"][0]["policy_id"]
+        original=self.read("/api/contracts?policy_id="+p)
+        body={"policy_id":p,"amendments":[{"id":"test","date":original["policy"]["start"],"changes":{"annual_premium_pence":0}}]}
+        r=self.post("/api/contract-preview",body,expected=200)
+        self.assertEqual(r["amended_earned_pence"],0)
+        self.assertEqual(r["net_adjustment_pence"],-r["base_earned_pence"])
+        self.assertEqual(original,self.read("/api/contracts?policy_id="+p))
+    def test_contract_invalid(self):
+        for path in ("/api/contracts?policy_id=unknown","/api/contracts?date=2024-01-01"):
+            with self.assertRaises(HTTPError) as err:self.read(path)
+            self.assertEqual(err.exception.code,422)
+        with self.assertRaises(HTTPError) as err:
+            self.post("/api/contract-preview",{"policy_id":"unknown","amendments":[]},expected=200)
+        self.assertEqual(err.exception.code,422)
+    def test_stress_search_api(self):
+        from test_investment_evidence import example_plan
+        p=example_plan();p["demand"]["contacts"]=20
+        r=self.post("/api/stress-search",{"plan":p,"agents":[8,10],"stress":.2},expected=200)
+        self.assertEqual(len(r["candidates"]),4)
+        self.assertEqual(r["dataset_id"],self.read("/api/linked")["dataset_id"])
+        self.assertTrue(all(len(c["scenarios"])==3 for c in r["candidates"]))
+        with self.assertRaises(HTTPError) as err:
+            self.post("/api/stress-search",{"plan":p,"agents":[8,8],"stress":.2},expected=200)
+        self.assertEqual(err.exception.code,422)
