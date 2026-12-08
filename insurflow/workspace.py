@@ -102,12 +102,12 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
-                if access and self.headers.get("Host") not in self.allowed_hosts():
+                if access and self.headers.get_all("Host") not in ([host] for host in self.allowed_hosts()):
                     return self.json_response(403,{"error":"Host rejected"})
                 origin=self.headers.get("Origin")
                 allowed_origins={"http://127.0.0.1:"+str(self.server.server_port),
                                  "http://localhost:"+str(self.server.server_port)}
-                if (access and origin not in allowed_origins) or (origin and origin not in allowed_origins):
+                if (access and (origin not in allowed_origins or len(self.headers.get_all("Origin",[]))!=1)) or (origin and origin not in allowed_origins):
                     return self.send_payload(403,b'{"error":"Origin rejected"}',"application/json")
                 if self.headers.get_content_type()!="application/json":
                     raise ValueError("Expected JSON request")
@@ -139,6 +139,8 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if not access or set(q)!={"investment_id","pilot_id","verdict","note"} or q["verdict"] not in ("needs_work","candidate_for_further_review") or not isinstance(q["note"],str) or not 1<=len(q["note"].strip())<=500:
                         raise ValueError("Invalid review")
                     investment=audit.get(dataset_id,"investment",q["investment_id"])
+                    if audit.author(dataset_id,"investment",q["investment_id"])==identity["username"]:
+                        raise ValueError("Review requires a different author from the investment")
                     pilot=audit.get(dataset_id,"supplied_pilot",q["pilot_id"]) if q["pilot_id"] is not None else None
                     if pilot and (pilot["plan_id"]!=investment["plan_id"] or pilot["investment_evidence_id"]!=investment["evidence_id"]):
                         raise ValueError("Pilot belongs to a different investment")
@@ -235,6 +237,14 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 return self.send_payload(200,(ASSETS/"login.html").read_bytes(),"text/html; charset=utf-8")
             if u.path.startswith("/api/") and self.authorise("read") is None:
                 return
+            if u.path=="/api/audit-checkpoint":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if not access or set(q)!={"entries","head_mac"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Choose a trusted sealed checkpoint")
+                    return self.json_response(200,audit.verify_checkpoint(int(q["entries"][0]),q["head_mac"][0]))
+                except (ValueError,OverflowError) as exc:
+                    return self.json_response(422,{"error":str(exc)})
             if u.path=="/api/audit-integrity":
                 return self.json_response(200,audit.verify() if access else {"status":"unsealed_demo","limitations":["Demo history is not attributable or sealed."]})
             assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8"),"/contract-search.js":("contract-search.js","text/javascript; charset=utf-8"),"/access.js":("access.js","text/javascript; charset=utf-8"),"/login.js":("login.js","text/javascript; charset=utf-8")}

@@ -18,7 +18,7 @@ function applyRole(){
  for(const b of document.querySelectorAll("#content button")){
   const name=b.textContent.trim();
   if((role!=="analyst"&&recordNames.has(name))||(role==="viewer"&&modelNames.has(name))){
-   if(!b.dataset.roleBlocked){b.dataset.roleBlocked="true";b.disabled=true;b.title="Your role cannot perform this action";}
+   b.dataset.roleBlocked="true";if(!b.disabled)b.disabled=true;b.title="Your role cannot perform this action";
   }
  }
 }
@@ -27,7 +27,7 @@ function assurancePanel(){
  p.append(node("div","EVIDENCE GOVERNANCE","eyebrow"),node("h2","Investigation integrity"));
  const status=node("p","Checking history…","note");p.append(status);
  fetch("/api/audit-integrity").then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);
- p.append(metrics([["History status",label(d.status)],["Sealed records",num(d.entries)],["Chain head",d.head_mac?d.head_mac.slice(0,12):"Not sealed"]]),node("p",d.limitations.join(" "),"note"));status.textContent="History check complete.";
+ p.append(metrics([["History status",label(d.status)],["Sealed records",num(d.entries)],["Chain head",d.head_mac?d.head_mac.slice(0,12):"Not sealed"]]),node("p",d.limitations.join(" "),"note"));status.textContent="History check complete.";if(d.status==="verified"){const save=node("button","Export audit checkpoint","secondary-action");save.type="button";save.addEventListener("click",()=>exportFile("insurflow-audit-checkpoint.json",JSON.stringify({entries:d.entries,head_mac:d.head_mac},null,2)));const form=node("form"),l=node("label","Previously retained checkpoint"),file=node("input"),check=node("button","Check retained checkpoint","action"),out=node("p",null,"note");file.type="file";file.accept=".json";l.append(file);check.type="submit";form.append(l,check,out);form.addEventListener("submit",async e=>{e.preventDefault();try{if(!file.files.length||file.files[0].size>4096)throw Error("Choose a checkpoint JSON file under 4 KB");const v=JSON.parse(await file.files[0].text());const r=await fetch("/api/audit-checkpoint?"+new URLSearchParams({entries:v.entries,head_mac:v.head_mac})),a=await r.json();if(!r.ok)throw Error(a.error);out.textContent=label(a.status);}catch(err){out.textContent=err.message;}});p.append(save,node("p","Keep checkpoints outside this database. A retained trusted head can detect subsequent truncation.","note"),form);}
  }).catch(err=>{status.textContent=err.message;});
  return p;
 }
@@ -47,4 +47,4 @@ function reviewPanel(){
  return p;
 }
 
-window.addEventListener("DOMContentLoaded",()=>{sessionContext();new MutationObserver(applyRole).observe(document.getElementById("content"),{childList:true,subtree:true});});
+function startAccess(){new MutationObserver(applyRole).observe(document.getElementById("content"),{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});return sessionContext();}

@@ -7,6 +7,8 @@ import hmac
 import json
 import re
 import sqlite3
+import os
+from pathlib import Path
 from .audit import AuditStore
 
 GENESIS="0"*64
@@ -19,7 +21,16 @@ class SealedAudit(AuditStore):
         if not isinstance(key,bytes) or len(key)!=32:
             raise ValueError("Expected a 32-byte audit key")
         self.key=key
-        super().__init__(path)
+        if str(path)!=":memory:":
+            path=Path(path)
+            try:
+                fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+                os.close(fd)
+            except FileExistsError:
+                pass
+            if os.name!="nt" and path.stat().st_mode & 0o077:
+                raise ValueError("Secure database must be owner-only (chmod 600)")
+        super().__init__(path,sealed=True)
         try:
             with self.db:
                 self.db.execute("CREATE TABLE IF NOT EXISTS evidence_seals (entry_id INTEGER PRIMARY KEY, actor TEXT NOT NULL, role TEXT NOT NULL, previous_mac TEXT NOT NULL, mac TEXT NOT NULL)")
@@ -52,6 +63,38 @@ class SealedAudit(AuditStore):
             self.db.execute("BEGIN")
             try:
                 return self._verify()
+            finally:
+                self.db.rollback()
+    def verify_checkpoint(self,entries,head_mac):
+        if type(entries) is not int or entries<0 or not isinstance(head_mac,str) or not re.fullmatch(r"[0-9a-f]{64}",head_mac):
+            raise ValueError("Invalid checkpoint")
+        with self.lock:
+            self.db.execute("BEGIN")
+            try:
+                state=self._verify()
+                if entries==0:
+                    matches=head_mac==GENESIS
+                elif entries>state["entries"]:
+                    matches=False
+                else:
+                    row=self.db.execute("SELECT mac FROM evidence_seals ORDER BY entry_id LIMIT 1 OFFSET ?",(entries-1,)).fetchone()
+                    matches=bool(row and hmac.compare_digest(head_mac,row[0]))
+                return {"status":"checkpoint_matched" if matches else "checkpoint_mismatch",
+                        "current_entries":state["entries"],"checkpoint_entries":entries}
+            finally:
+                self.db.rollback()
+    def author(self,dataset_id,kind,entry_id):
+        if type(entry_id) is not int or entry_id<1:
+            raise ValueError("Invalid investigation ID")
+        with self.lock:
+            self.db.execute("BEGIN")
+            try:
+                self._verify()
+                row=self.db.execute("""SELECT s.actor FROM investigations i JOIN evidence_seals s ON i.id=s.entry_id
+                    WHERE i.dataset_id=? AND i.kind=? AND i.id=?""",(dataset_id,kind,entry_id)).fetchone()
+                if not row:
+                    raise ValueError("Recorded evidence not found in current dataset")
+                return row[0]
             finally:
                 self.db.rollback()
     def record(self,dataset_id,kind,result,actor=None,role=None):

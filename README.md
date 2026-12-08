@@ -60,10 +60,10 @@ The report contains a reconciliation manifest and cross-department analytics. Im
 ## Open the management workspace
 
 ```sh
-python -m insurflow.workspace --customers 1000 --port 8090 --audit-db insurflow-history.sqlite3
+python -m insurflow.workspace --demo --customers 1000 --port 8090 --audit-db insurflow-history.sqlite3
 ```
 
-Open http://127.0.0.1:8090 in your browser. The nine workspaces cover business performance, process intelligence, policy journeys, interventions, capacity planning, investment strategy, policy and billing, benefit verification and integration reliability. The management workspace links servicing events to the same fictional insurance policies and customers. Integration uses the mock API contract in process; the separate ingestion command demonstrates HTTP transport. The workspace is a local research prototype without user authentication. Do not expose it to external networks or use real customer information.
+Open http://127.0.0.1:8090 in your browser. The nine workspaces cover business performance, process intelligence, policy journeys, interventions, capacity planning, investment strategy, policy and billing, benefit verification and integration reliability. The management workspace links servicing events to the same fictional insurance policies and customers. Integration uses the mock API contract in process; the separate ingestion command demonstrates HTTP transport. The workspace is a local research prototype with explicit demo and authenticated modes. Demo history is unsealed. Do not expose it to external networks or use real customer information.
 
 ## Connected decisions and policy billing
 
@@ -97,7 +97,7 @@ The workspace now requires a stable source manifest and SHA-256 content digests 
 
 ```sh
 python -m insurflow.integration --customers 1000 --port 8080
-python -m insurflow.workspace --customers 1000 --port 8090 --source-port 8080
+python -m insurflow.workspace --demo --customers 1000 --port 8090 --source-port 8080
 ```
 
 The integration centre can demonstrate changed content and mixed source revision failures even where record counts still match. See [source integrity and monitoring](docs/source-monitoring.md). This is not a live insurer or Guidewire adapter.
@@ -107,3 +107,14 @@ Recorded investment cases and supplied pilot evaluations can also be exported as
 ## Contract changes and robust investment search
 
 Policy and billing includes a separate contract projection: effective-date cover, excess, risk and contact values with signed earned-premium adjustments. Choose an individual policy to inspect its versions or preview a hypothetical amendment. Source invoices and receipts remain untouched. The Investment strategy workspace can search up to six staffing levels, with and without the configured digital intervention, across a base scenario and three stress scenarios, including simultaneous demand and technology pressures. Candidates must satisfy the service, abandonment, expenditure and customer outcome screens in every scenario. The result may contain no feasible option. See [contract and stress modelling](docs/contracts-stress.md).
+
+## Authenticated local research
+
+Create an owner-only credential file outside version control. The setup command prompts for passwords and creates a random audit key. There are no built-in accounts.
+
+```sh
+python -m insurflow.security ./insurflow-access.json --account analyst:analyst --account reviewer:reviewer --account viewer:viewer
+python -m insurflow.workspace --access-config ./insurflow-access.json --audit-db insurflow-secure.sqlite3
+```
+
+Use a new database for authenticated mode; existing unsealed demo records are not silently migrated. On Unix, both files must be owner-only. Do not use the example account names as passwords. Analysts record evidence, reviewers record separately attributable reviews, and viewers browse existing reports. The integration centre verifies the keyed record chain and exports a checkpoint that can be retained separately. This remains a loopback-only research prototype, not production authentication, external SSO or an immutable audit service. See [local access and evidence governance](docs/local-governance.md).

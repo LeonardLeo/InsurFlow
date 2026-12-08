@@ -13,9 +13,12 @@ def dataset_identity(book, records):
     return h.hexdigest()
 
 class AuditStore:
-    def __init__(self,path=":memory:"):
+    def __init__(self,path=":memory:",sealed=False):
         self.lock=threading.RLock()
         self.db=sqlite3.connect(str(path),timeout=5,check_same_thread=False)
+        if not sealed and self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='evidence_seals'").fetchone():
+            self.db.close()
+            raise ValueError("Sealed evidence requires authenticated workspace mode")
         with self.db:
             self.db.execute("""CREATE TABLE IF NOT EXISTS investigations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, recorded_at TEXT NOT NULL,

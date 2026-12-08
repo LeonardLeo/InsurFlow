@@ -183,3 +183,5 @@ cython_debug/
 # Local prototype evidence
 insurflow-history.sqlite3*
 browser-artifacts/
+insurflow-access.json
+insurflow-secure.sqlite3*
