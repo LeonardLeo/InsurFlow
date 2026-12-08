@@ -2,7 +2,7 @@
 
 Policy servicing decisions can affect both operating costs and the quality of customer support. InsurFlow explores how an insurer could compare those effects before changing a workflow.
 
-This initial research foundation generates fictional policy servicing events and calculates baseline measures across synthetic support cohorts. It is not a Hastings product, a Guidewire integration, or a compliance assessment.
+InsurFlow is a local insurance operations research prototype that links a fictional insurance book to servicing journeys, decision simulations, capacity planning and controlled verification. It is not a Hastings product, a Guidewire integration, or a compliance assessment.
 
 ## Run
 
@@ -60,10 +60,10 @@ The report contains a reconciliation manifest and cross-department analytics. Im
 ## Open the management workspace
 
 ```sh
-python -m insurflow.workspace --customers 1000 --port 8090
+python -m insurflow.workspace --customers 1000 --port 8090 --audit-db insurflow-history.sqlite3
 ```
 
-Open http://127.0.0.1:8090 in your browser. The four views show business performance, recorded digital failures, intervention comparisons and reconciliation. The business overview and servicing analysis use separate fictional samples. Integration uses the mock API contract in process; the separate ingestion command demonstrates HTTP transport. The workspace is a local research prototype without user authentication. Do not expose it to external networks or use real customer information.
+Open http://127.0.0.1:8090 in your browser. The nine workspaces cover business performance, process intelligence, policy journeys, interventions, capacity planning, investment strategy, policy and billing, benefit verification and integration reliability. The management workspace links servicing events to the same fictional insurance policies and customers. Integration uses the mock API contract in process; the separate ingestion command demonstrates HTTP transport. The workspace is a local research prototype without user authentication. Do not expose it to external networks or use real customer information.
 
 ## Connected decisions and policy billing
 
@@ -72,3 +72,9 @@ The **Investment strategy** workspace compares the current operation, staffing c
 The **Policy and billing** workspace builds a projected renewal chain and a twelve-instalment ledger. Original synthetic payment receipts are preserved; subsequent receipts are explicitly assumed paid. Cancellation is simplified to a daily pro-rata adjustment. The ledger reconciles in integer pence: billed minus collected equals outstanding minus credit balances. This is not actual insurance accounting, a complete administration system, or a live Guidewire integration.
 
 Read [the modelling notes](docs/connected-decisions.md) before interpreting the figures. Browser acceptance captures the workspaces using Chromium on desktop and mobile. Intermediate runs may be superseded by newer commits on the same ref.
+
+## Investigate a policy and verify a pilot
+
+The Policy journeys workspace filters the linked servicing records by product and reports monthly service outcomes. A selected policy opens its source timeline, linked case history and adjustment-derived version markers. The Benefit verification workspace compares a fictional treatment group with a control group. It records insufficient evidence when sample or customer outcome requirements are not supported. The verification results and integration investigations can be recorded in the local SQLite history store and exported as JSON. The database is excluded from version control. Use a different database path for separate research environments.
+
+See [linked evidence and verification](docs/linked-evidence.md) for the data provenance, screening rules and history boundaries. Pilot results are simulated, not evidence of a real operational deployment.

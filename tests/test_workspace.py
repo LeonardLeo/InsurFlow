@@ -1,7 +1,7 @@
 import json
 import threading
 import unittest
-from urllib.request import urlopen
+from urllib.request import urlopen, Request
 from urllib.error import HTTPError
 from insurflow.workspace import make_server
 from insurflow.lifecycle import generate_book
@@ -100,3 +100,48 @@ class WorkspaceTests(unittest.TestCase):
     def test_staffing_peak(self):
         r=self.read("/api/staffing?contacts=100&profile=morning_peak")
         self.assertEqual(r["assumptions"]["profile"],"morning_peak")
+    def post(self,path,payload,origin=None):
+        headers={"Content-Type":"application/json"}
+        if origin:
+            headers["Origin"]=origin
+        req=Request(self.base+path,data=json.dumps(payload).encode(),headers=headers,method="POST")
+        with urlopen(req,timeout=30) as r:
+            self.assertEqual(r.status,201)
+            return json.load(r)
+    def test_linked_api(self):
+        a=self.read("/api/linked")
+        b=self.read("/api/linked?product=home")
+        c=self.read("/api/linked?product=motor")
+        self.assertEqual(a["totals"]["cases"],1000)
+        self.assertEqual(a["totals"]["cases"],b["totals"]["cases"]+c["totals"]["cases"])
+        self.assertEqual(len(a["dataset_id"]),64)
+    def test_policy_detail_api(self):
+        p=self.read("/api/linked")["policy_preview"][0]["policy_id"]
+        r=self.read("/api/policy-detail?policy_id="+p)
+        self.assertEqual(r["policy"]["id"],p)
+        self.assertTrue(r["service_cases"])
+        self.assertTrue(r["version_markers"])
+    def test_verification_record_and_readonly_preview(self):
+        before=self.read("/api/history?kind=verification")["entries"]
+        preview=self.read("/api/verification")
+        self.assertEqual(before,self.read("/api/history?kind=verification")["entries"])
+        saved=self.post("/api/verification",{"reason":"address_lookup"})
+        self.assertEqual(saved["cohorts"],preview["cohorts"])
+        self.assertEqual(self.read("/api/history?kind=verification")["entries"][0]["id"],saved["audit"]["id"])
+    def test_incident_record_and_readonly_preview(self):
+        before=self.read("/api/history?kind=integration")["entries"]
+        self.read("/api/incident?fault=duplicate")
+        self.assertEqual(before,self.read("/api/history?kind=integration")["entries"])
+        saved=self.post("/api/incident",{"fault":"duplicate"})
+        self.assertEqual(saved["status"],"blocked")
+        self.assertEqual(self.read("/api/history?kind=integration")["entries"][0]["id"],saved["audit"]["id"])
+    def test_post_origin_and_validation(self):
+        for payload,origin,code in (({"fault":"healthy"},"https://example.com",403),({"fault":"unknown"},None,422)):
+            with self.assertRaises(HTTPError) as err:
+                self.post("/api/incident",payload,origin)
+            self.assertEqual(err.exception.code,code)
+    def test_new_query_errors(self):
+        for path in ("/api/linked?product=travel","/api/verification?reason=unknown","/api/history?limit=0","/api/policy-detail?policy_id=unknown"):
+            with self.assertRaises(HTTPError) as err:
+                self.read(path)
+            self.assertEqual(err.exception.code,422)
