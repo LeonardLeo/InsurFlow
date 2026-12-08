@@ -22,7 +22,7 @@ from .staffing import Demand, compare_staffing
 from .portfolio import joint_experiment
 from .scenario import Intervention
 from .ledger import report as ledger_report
-from .linked import generate_linked, service_summary
+from .linked import generate_linked, service_summary, policy_detail
 from .verification import simulate_pilot
 from .audit import AuditStore, dataset_identity
 
@@ -58,8 +58,9 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
                 origin=self.headers.get("Origin")
-                allowed_origin="http://127.0.0.1:"+str(self.server.server_port)
-                if origin and origin!=allowed_origin:
+                allowed_origins={"http://127.0.0.1:"+str(self.server.server_port),
+                                 "http://localhost:"+str(self.server.server_port)}
+                if origin and origin not in allowed_origins:
                     return self.send_payload(403,b'{"error":"Origin rejected"}',"application/json")
                 if self.headers.get_content_type()!="application/json":
                     raise ValueError("Expected JSON request")
@@ -117,6 +118,14 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
                     product=q.get("product",["all"])[0]
                     payload=linked if product=="all" else service_summary(imported,records,product)
                     payload={**payload,"dataset_id":dataset_id}
+                except ValueError as exc:
+                    status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/policy-detail":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)!={"policy_id"} or len(q["policy_id"])!=1:
+                        raise ValueError("Choose a single policy")
+                    payload=policy_detail(imported,records,q["policy_id"][0])
                 except ValueError as exc:
                     status,payload=422,{"error":str(exc)}
             elif u.path=="/api/history":
