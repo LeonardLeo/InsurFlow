@@ -23,7 +23,7 @@ class AuditStore:
                 payload TEXT NOT NULL)""")
             self.db.execute("CREATE INDEX IF NOT EXISTS history_scope ON investigations(dataset_id,kind,id)")
     def record(self,dataset_id,kind,result):
-        if kind not in ("integration","verification","decision"):
+        if kind not in ("integration","verification","decision","investment","supplied_pilot"):
             raise ValueError("Unknown investigation kind")
         if not isinstance(dataset_id,str) or len(dataset_id)!=64:
             raise ValueError("Invalid dataset fingerprint")
@@ -32,7 +32,7 @@ class AuditStore:
             raise ValueError("Investigation exceeds storage limit")
         now=datetime.now(timezone.utc).isoformat()
         with self.lock,self.db:
-            if kind=="decision":
+            if kind in ("decision","investment","supplied_pilot"):
                 existing=self.db.execute("SELECT id,recorded_at FROM investigations WHERE dataset_id=? AND kind=? AND payload=? ORDER BY id LIMIT 1",(dataset_id,kind,payload)).fetchone()
                 if existing:
                     return {"id":existing[0],"recorded_at":existing[1],"dataset_id":dataset_id,"kind":kind,"status":result["status"],"already_recorded":True}
@@ -40,7 +40,7 @@ class AuditStore:
                                 (now,dataset_id,kind,result["status"],payload))
             return {"id":cur.lastrowid,"recorded_at":now,"dataset_id":dataset_id,"kind":kind,"status":result["status"]}
     def history(self,dataset_id,kind=None,limit=20):
-        if kind not in (None,"integration","verification","decision") or type(limit) is not int or not 1<=limit<=100:
+        if kind not in (None,"integration","verification","decision","investment","supplied_pilot") or type(limit) is not int or not 1<=limit<=100:
             raise ValueError("Invalid history query")
         query="SELECT id,recorded_at,dataset_id,kind,status,payload FROM investigations WHERE dataset_id=?"
         args=[dataset_id]
@@ -52,6 +52,15 @@ class AuditStore:
         with self.lock:
             rows=self.db.execute(query,args).fetchall()
         return [{"id":r[0],"recorded_at":r[1],"dataset_id":r[2],"kind":r[3],"status":r[4],"result":json.loads(r[5])} for r in rows]
+    def get(self,dataset_id,kind,entry_id):
+        if type(entry_id) is not int or entry_id<1:
+            raise ValueError("Invalid investigation ID")
+        with self.lock:
+            row=self.db.execute("SELECT payload FROM investigations WHERE dataset_id=? AND kind=? AND id=?",
+                                (dataset_id,kind,entry_id)).fetchone()
+        if not row:
+            raise ValueError("Recorded investment not found in current dataset")
+        return json.loads(row[0])
     def close(self):
         with self.lock:
             self.db.close()

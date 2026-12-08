@@ -55,7 +55,7 @@ class InvestmentEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):assess_supplied_pilot(self.evidence,demo_csv("a"*64,"small"))
     def test_strict_csv(self):
         csv=demo_csv(self.evidence["plan_id"],"small")
-        for invalid in (csv.replace("SYN-","REAL-",1),csv.replace(",0,1,12",",0,1,NaN",1),
+        for invalid in (csv.replace("SYN-","REAL-",1),csv.replace(",1,12\n",",1,NaN\n",1),
                         csv.replace("plan_id,","name,",1),csv+"extra,columns\n"):
             with self.assertRaises(ValueError):parse_observations(invalid,self.evidence["plan_id"])
     def test_order_invariant_and_tampering(self):

@@ -26,6 +26,7 @@ from .linked import generate_linked, service_summary, policy_detail
 from .verification import simulate_pilot
 from .audit import AuditStore, dataset_identity
 from .evidence import priorities, build_dossier, OPTIONS
+from .investment_evidence import build_investment_evidence, assess_supplied_pilot, demo_csv
 
 ASSETS = Path(__file__).with_name("web")
 
@@ -59,7 +60,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
         def do_POST(self):
             u=urlsplit(self.path)
             try:
-                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence"):
+                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
                 origin=self.headers.get("Origin")
@@ -70,11 +71,28 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
                 if self.headers.get_content_type()!="application/json":
                     raise ValueError("Expected JSON request")
                 size=int(self.headers.get("Content-Length","0"))
-                if not 1<=size<=4096:
+                if not 1<=size<=(1000000 if u.path=="/api/pilot-observations" else 4096):
                     raise ValueError("Invalid request size")
                 q=json.loads(self.rfile.read(size))
                 if not isinstance(q,dict):
                     raise ValueError("Expected JSON object")
+                if u.path in ("/api/investment-evidence","/api/pilot-observations"):
+                    required={"plan"} if u.path=="/api/investment-evidence" else {"investment_id","csv"}
+                    if set(q) not in (required,required|{"evidence_id"}):
+                        raise ValueError("Invalid evidence request")
+                    if u.path=="/api/investment-evidence":
+                        kind="investment"
+                        result=build_investment_evidence(imported,records,q["plan"],seed,runs=30)
+                    else:
+                        kind="supplied_pilot"
+                        investment=audit.get(dataset_id,"investment",q["investment_id"])
+                        result=assess_supplied_pilot(investment,q["csv"])
+                    if "evidence_id" not in q:
+                        return self.send_payload(200,json.dumps(result,allow_nan=False).encode(),"application/json")
+                    if result["evidence_id"]!=q["evidence_id"]:
+                        raise ValueError("Evidence changed; preview again before recording")
+                    entry=audit.record(dataset_id,kind,result)
+                    return self.send_payload(201,json.dumps({**result,"audit":entry},allow_nan=False).encode(),"application/json")
                 if u.path=="/api/incident":
                     if set(q)!={"fault"} or q["fault"] not in FAULTS:
                         raise ValueError("Invalid incident scenario")
@@ -92,7 +110,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
                     result=verification(q["reason"])
                 entry=audit.record(dataset_id,kind,result)
                 self.send_payload(201,json.dumps({**result,"audit":entry},allow_nan=False).encode(),"application/json")
-            except (ValueError,TypeError,KeyError) as exc:
+            except (ValueError,TypeError,KeyError,OverflowError) as exc:
                 self.send_payload(422,json.dumps({"error":str(exc)}).encode(),"application/json")
             except sqlite3.Error:
                 self.send_payload(503,b'{"error":"Investigation could not be recorded"}',"application/json")
@@ -108,7 +126,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
             self.wfile.write(payload)
         def do_GET(self):
             u=urlsplit(self.path)
-            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8")}
+            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8")}
             if u.path in assets:
                 filename,kind=assets[u.path]
                 self.send_payload(200,(ASSETS/filename).read_bytes(),kind)
@@ -147,6 +165,16 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
                         raise ValueError("Choose a single policy")
                     payload=policy_detail(imported,records,q["policy_id"][0])
                 except ValueError as exc:
+                    status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/pilot-template":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)!={"investment_id","scenario"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Choose a recorded investment and benchmark scenario")
+                    investment=audit.get(dataset_id,"investment",int(q["investment_id"][0]))
+                    csv_text=demo_csv(investment["plan_id"],q["scenario"][0])
+                    return self.send_payload(200,csv_text.encode(),"text/csv; charset=utf-8")
+                except (ValueError,OverflowError) as exc:
                     status,payload=422,{"error":str(exc)}
             elif u.path=="/api/history":
                 try:
