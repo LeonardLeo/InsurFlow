@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 import sqlite3
+from http.cookies import SimpleCookie, CookieError
 from dataclasses import replace
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,12 +29,15 @@ from .ledger import report as ledger_report
 from .linked import generate_linked, service_summary, policy_detail
 from .verification import simulate_pilot
 from .audit import AuditStore, dataset_identity
+from .security import Access, permits
+from .sealed_audit import SealedAudit, AuditIntegrityError
+from .evidence import fingerprint
 from .evidence import priorities, build_dossier, OPTIONS
 from .investment_evidence import build_investment_evidence, assess_supplied_pilot, demo_csv
 
 ASSETS = Path(__file__).with_name("web")
 
-def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None):
+def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None, access=None):
     if not 100 <= customers <= 10000:
         raise ValueError("customers must be 100..10000")
     adapter=source if source is not None else MemorySource(generate_book(customers,seed))
@@ -65,18 +69,45 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
     @lru_cache(maxsize=12)
     def evidence(reason,option):
         return build_dossier(imported,records,reason,option,runs=30,seed=seed)
-    audit=AuditStore(audit_db)
+    audit=SealedAudit(audit_db,access.audit_key) if access else AuditStore(audit_db)
     class Handler(BaseHTTPRequestHandler):
+        def allowed_hosts(self):
+            return {"127.0.0.1:"+str(self.server.server_port),"localhost:"+str(self.server.server_port)}
+        def token(self):
+            try:
+                cookie=SimpleCookie(self.headers.get("Cookie",""))
+                return cookie["insurflow_session"].value if "insurflow_session" in cookie else None
+            except CookieError:
+                return None
+        def identity(self):
+            return access.identify(self.token()) if access else {"username":"local-demo","role":"analyst"}
+        def json_response(self,status,payload,headers=()):
+            return self.send_payload(status,json.dumps(payload,allow_nan=False).encode(),"application/json",headers)
+        def authorise(self,action):
+            identity=self.identity()
+            if not identity:
+                self.json_response(401,{"error":"Sign in required"})
+                return None
+            if not permits(identity["role"],action):
+                self.json_response(403,{"error":"Role does not permit this action"})
+                return None
+            return identity
+        def record(self,kind,result,identity):
+            if access:
+                return audit.record(dataset_id,kind,result,actor=identity["username"],role=identity["role"])
+            return audit.record(dataset_id,kind,result)
         def do_POST(self):
             u=urlsplit(self.path)
             try:
-                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview"):
+                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
+                if access and self.headers.get("Host") not in self.allowed_hosts():
+                    return self.json_response(403,{"error":"Host rejected"})
                 origin=self.headers.get("Origin")
                 allowed_origins={"http://127.0.0.1:"+str(self.server.server_port),
                                  "http://localhost:"+str(self.server.server_port)}
-                if origin and origin not in allowed_origins:
+                if (access and origin not in allowed_origins) or (origin and origin not in allowed_origins):
                     return self.send_payload(403,b'{"error":"Origin rejected"}',"application/json")
                 if self.headers.get_content_type()!="application/json":
                     raise ValueError("Expected JSON request")
@@ -86,6 +117,41 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 q=json.loads(self.rfile.read(size))
                 if not isinstance(q,dict):
                     raise ValueError("Expected JSON object")
+                if u.path=="/api/login":
+                    if not access or set(q)!={"username","password"}:
+                        raise ValueError("Invalid login request")
+                    token=access.login(q["username"],q["password"])
+                    if token is None:
+                        return self.json_response(401,{"error":"Invalid credentials or temporarily rate limited"})
+                    access.logout(self.token())
+                    return self.json_response(200,{"identity":access.identify(token)},(("Set-Cookie","insurflow_session="+token+"; Path=/; HttpOnly; SameSite=Strict; Max-Age="+str(access.ttl)),))
+                if u.path=="/api/logout":
+                    if q:
+                        raise ValueError("Logout expects an empty object")
+                    if access:
+                        access.logout(self.token())
+                    return self.json_response(200,{"status":"signed_out"},(("Set-Cookie","insurflow_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"),))
+                action="review" if u.path=="/api/review" else "model" if u.path in ("/api/stress-search","/api/contract-preview") or (u.path in ("/api/investment-evidence","/api/pilot-observations") and "evidence_id" not in q) else "record"
+                identity=self.authorise(action)
+                if identity is None:
+                    return
+                if u.path=="/api/review":
+                    if not access or set(q)!={"investment_id","pilot_id","verdict","note"} or q["verdict"] not in ("needs_work","candidate_for_further_review") or not isinstance(q["note"],str) or not 1<=len(q["note"].strip())<=500:
+                        raise ValueError("Invalid review")
+                    investment=audit.get(dataset_id,"investment",q["investment_id"])
+                    pilot=audit.get(dataset_id,"supplied_pilot",q["pilot_id"]) if q["pilot_id"] is not None else None
+                    if pilot and (pilot["plan_id"]!=investment["plan_id"] or pilot["investment_evidence_id"]!=investment["evidence_id"]):
+                        raise ValueError("Pilot belongs to a different investment")
+                    if q["verdict"]=="candidate_for_further_review" and (not pilot or pilot["decision_status"]!="candidate_for_further_review"):
+                        raise ValueError("Unmet planning or supplied-pilot gates cannot be cleared by a reviewer")
+                    result={"schema":"insurflow-review-v1","status":q["verdict"],"reason":investment["reason"],"option":investment["option"],
+                            "investment_id":q["investment_id"],"pilot_id":q["pilot_id"],"plan_id":investment["plan_id"],
+                            "investment_evidence_id":investment["evidence_id"],"pilot_evidence_id":pilot["evidence_id"] if pilot else None,
+                            "reviewer":identity["username"],"note":q["note"].strip(),
+                            "limitations":["Local synthetic research review only. No deployment authorised."]}
+                    result["evidence_id"]=fingerprint(result)
+                    entry=self.record("review",result,identity)
+                    return self.json_response(201,{**result,"audit":entry})
                 if u.path=="/api/stress-search":
                     if set(q)!={"plan","agents","stress"}:
                         raise ValueError("Invalid search request")
@@ -114,7 +180,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         return self.send_payload(200,json.dumps(result,allow_nan=False).encode(),"application/json")
                     if result["evidence_id"]!=q["evidence_id"]:
                         raise ValueError("Evidence changed; preview again before recording")
-                    entry=audit.record(dataset_id,kind,result)
+                    entry=self.record(kind,result,identity)
                     return self.send_payload(201,json.dumps({**result,"audit":entry},allow_nan=False).encode(),"application/json")
                 if u.path=="/api/incident":
                     if set(q)!={"fault"} or q["fault"] not in FAULTS:
@@ -131,25 +197,47 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         raise ValueError("Invalid verification reason")
                     kind="verification"
                     result=verification(q["reason"])
-                entry=audit.record(dataset_id,kind,result)
+                entry=self.record(kind,result,identity)
                 self.send_payload(201,json.dumps({**result,"audit":entry},allow_nan=False).encode(),"application/json")
             except (ValueError,TypeError,KeyError,OverflowError) as exc:
                 self.send_payload(422,json.dumps({"error":str(exc)}).encode(),"application/json")
+            except AuditIntegrityError:
+                self.json_response(503,{"error":"Evidence history integrity failure; recording blocked"})
             except sqlite3.Error:
                 self.send_payload(503,b'{"error":"Investigation could not be recorded"}',"application/json")
 
-        def send_payload(self,status,payload,content_type):
+        def send_payload(self,status,payload,content_type,headers=()):
             self.send_response(status)
             self.send_header("Content-Type",content_type)
             self.send_header("Content-Length",str(len(payload)))
             self.send_header("Cache-Control","no-store")
             self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("Content-Security-Policy","default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header("Referrer-Policy","no-referrer")
+            for name,value in headers:
+                self.send_header(name,value)
             self.end_headers()
             self.wfile.write(payload)
         def do_GET(self):
+            try:
+                self.get_report()
+            except AuditIntegrityError:
+                self.json_response(503,{"error":"Evidence history integrity failure; access blocked"})
+            except sqlite3.Error:
+                self.json_response(503,{"error":"Evidence store unavailable"})
+        def get_report(self):
             u=urlsplit(self.path)
-            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8"),"/contract-search.js":("contract-search.js","text/javascript; charset=utf-8")}
+            if access and self.headers.get("Host") not in self.allowed_hosts():
+                return self.json_response(403,{"error":"Host rejected"})
+            if u.path=="/api/session":
+                return self.json_response(200,{"secure":bool(access),"identity":self.identity()})
+            if access and u.path=="/" and not self.identity():
+                return self.send_payload(200,(ASSETS/"login.html").read_bytes(),"text/html; charset=utf-8")
+            if u.path.startswith("/api/") and self.authorise("read") is None:
+                return
+            if u.path=="/api/audit-integrity":
+                return self.json_response(200,audit.verify() if access else {"status":"unsealed_demo","limitations":["Demo history is not attributable or sealed."]})
+            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8"),"/contract-search.js":("contract-search.js","text/javascript; charset=utf-8"),"/access.js":("access.js","text/javascript; charset=utf-8"),"/login.js":("login.js","text/javascript; charset=utf-8")}
             if u.path in assets:
                 filename,kind=assets[u.path]
                 self.send_payload(200,(ASSETS/filename).read_bytes(),kind)
@@ -330,9 +418,13 @@ def main():
     p.add_argument("--port",type=int,default=8090)
     p.add_argument("--audit-db",default="insurflow-history.sqlite3",help="Local SQLite investigation history")
     p.add_argument("--source-port",type=int,help="Optional local synthetic snapshot API port")
+    mode=p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--access-config",help="Owner-only local credentials file")
+    mode.add_argument("--demo",action="store_true",help="Explicit unauthenticated synthetic demo mode")
     a=p.parse_args()
+    access=Access.from_file(a.access_config) if a.access_config else None
     source=HttpSource(a.source_port) if a.source_port is not None else None
-    with make_server(a.customers,a.seed,a.port,a.audit_db,source=source) as server:
+    with make_server(a.customers,a.seed,a.port,a.audit_db,source=source,access=access) as server:
         print("InsurFlow workspace: http://127.0.0.1:"+str(server.server_port),flush=True)
         server.serve_forever()
 
