@@ -13,8 +13,11 @@ class Demand:
     patience_minutes: float = 8
     target_minutes: float = 2
     hourly_cost: float = 20
+    profile: str = "uniform"
 
     def __post_init__(self):
+        if self.profile not in ("uniform","morning_peak","split_peak"):
+            raise ValueError("Unknown demand profile")
         if type(self.contacts) is not int or not 0 <= self.contacts <= 5000:
             raise ValueError("Contacts must be 0..5000")
         if type(self.shift_minutes) is not int or not 60 <= self.shift_minutes <= 1440:
@@ -25,9 +28,23 @@ class Demand:
             if not math.isfinite(value) or not lo<=value<=hi:
                 raise ValueError("Invalid "+name)
 
+PROFILES={"uniform":(.25,.25,.25,.25),"morning_peak":(.45,.30,.15,.10),"split_peak":(.35,.15,.15,.35)}
+
+def arrival_minute(u,demand):
+    # Four equal-duration bands. The inverse cumulative distribution preserves
+    # common random numbers when switching demand profiles.
+    if demand.profile=="uniform":
+        return u*demand.shift_minutes
+    start=0
+    for i,weight in enumerate(PROFILES[demand.profile]):
+        if u<start+weight or i==3:
+            return (i+(u-start)/weight)*demand.shift_minutes/4
+        start+=weight
+    raise AssertionError("Invalid arrival probability")
+
 def arrivals(demand, seed):
     rng=random.Random(seed)
-    return sorted((rng.random()*demand.shift_minutes,
+    return sorted((arrival_minute(rng.random(),demand),
                    rng.expovariate(1/demand.handle_minutes),
                    rng.expovariate(1/demand.patience_minutes))
                   for _ in range(demand.contacts))
@@ -92,7 +109,7 @@ def compare_staffing(demand=Demand(), agents=(8,10,12), runs=30, seed=42):
                           "p95":percentile(values,.95),"valid_runs":len(values)} if values else None
         options.append({"agents":n,"metrics":metrics})
     return {"assumptions":demand.__dict__,"runs":runs,"seed":seed,"options":options,
-            "limitations":["Fixed daily contact count, uniform arrival times, independent exponential handling and patience.",
+            "limitations":["Fixed daily contact count, selected four-band demand profile, independent exponential handling and patience.",
                            "One skill group, constant staffing, no breaks, transfers or repeat calls.",
                            "All arrivals are included in service level; abandoned contacts count as failures.",
                            "Served wait excludes abandoned contacts; overtime is paid at the assumed base rate.",
