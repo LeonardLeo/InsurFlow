@@ -60,6 +60,7 @@ def test_authenticated_workflow():
                 page.locator(".assurance-panel input[type=file]").set_input_files(str(checkpoint))
                 page.get_by_role("button",name="Check retained checkpoint").click()
                 expect(page.locator(".assurance-panel")).to_contain_text("checkpoint matched")
+                page.evaluate("window.scrollTo(0,0)")
                 page.screenshot(path=str(out/"secure-audit-desktop.png"),full_page=True)
                 page.get_by_role("button",name="Sign out").click()
                 expect(page.get_by_role("heading",name="Sign in",exact=True)).to_be_visible()

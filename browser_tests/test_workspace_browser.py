@@ -247,6 +247,9 @@ def test_workspaces(base_url):
             page.get_by_text("Source payment evidence and limitations",exact=True).click()
             expect(page.get_by_role("heading",name="Recorded paid transactions")).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            expect(page.locator(".revision-card").first).to_be_visible()
+            assert page.locator(".revision-card").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1)")
+            page.evaluate("window.scrollTo(0,0)")
             page.screenshot(path=str(output/f"{name}-rebilling.png"),full_page=True)
             assert not errors, errors
             page.close()
