@@ -20,3 +20,4 @@ jobs:
       - run: python -m insurflow.diagnosis --cases 10000 --seed 42
       - run: python -m insurflow.options --cases 10000 --runs 20 --seed 42
       - run: python -m insurflow.lifecycle --customers 10000 --seed 42
+      - run: python -m insurflow.business --customers 10000 --seed 42
