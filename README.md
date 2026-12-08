@@ -29,3 +29,14 @@ The experiment compares the same fictional cases before and after an attempted d
 The default experiment assumes 10,000 monthly cases, £20 per staff hour, £15,000 initial investment and £500 monthly operating costs. Reach is 40% for other customers and 20% for those requiring additional support. Success probability is 70%, additional resolution failure risk is 3% among successful diversions of previously resolved cases, and review takes two minutes per attempt.
 
 The reported ranges describe conditional random variation across simulations, not confidence intervals for real-world effects. This model does not simulate queues, waiting times, staffing, causality or actual cash savings. It is not a basis for a live operational decision. See `docs/sample-intervention.json` for a reproducible example.
+
+## Investigate a recorded failure
+
+```sh
+python -m insurflow.discovery --cases 10000
+python -m insurflow.diagnosis --cases 10000
+python -m insurflow.decision --reason address_lookup
+python -m insurflow.options --reason address_lookup
+```
+
+The comparison report includes a no-change control, financial capacity estimates and customer outcome screens. See [discovery](docs/discovery.md) and [option comparison](docs/options.md) for interpretation and limitations.
