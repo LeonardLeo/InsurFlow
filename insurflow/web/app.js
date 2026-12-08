@@ -43,17 +43,28 @@ let linkedProduct="all", pilotReason="address_lookup";
 async function refreshHistory(kind,parent){
  let h=parent.querySelector(".history-area");
  if(!h){h=node("section",null,"history-area");parent.append(h);}
+ const token=String(Number(h.dataset.request||0)+1);h.dataset.request=token;
  try{const r=await fetch("/api/history?kind="+encodeURIComponent(kind));const d=await r.json();if(!r.ok)throw Error(d.error);
+ if(h.dataset.request!==token)return;
  h.replaceChildren(node("p","Dataset fingerprint: "+d.dataset_id.slice(0,12),"note"));
  if(!d.entries.length){h.append(node("p","No recorded investigations for this dataset.","note"));return;}
  h.append(table("Recorded investigations",["ID","Recorded (UTC)","Scenario","Outcome"],d.entries.map(e=>[num(e.id),e.recorded_at.slice(0,19).replace("T"," "),label(e.result.fault||e.result.reason),label(e.status)])));
  const b=node("button","Export investigation history","text-action");b.type="button";b.addEventListener("click",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:"application/json"}));const a=node("a");a.href=url;a.download=kind+"-history.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});h.append(b);
- }catch(err){h.textContent="History unavailable: "+err.message;}
+ }catch(err){if(h.dataset.request===token)h.textContent="History unavailable: "+err.message;}
+}
+function policyExplorer(d){
+ const p=node("section",null,"panel"),l=node("label","Policy reference"),s=node("select"),out=node("div");s.id="policy-reference";l.htmlFor=s.id;out.id="policy-detail";out.setAttribute("aria-live","polite");
+ p.append(node("h2","Investigate a linked policy"));
+ if(!d.policy_preview.length){p.append(node("p","No matching policy records."));return p;}
+ for(const r of d.policy_preview){const o=node("option",r.policy_id+" · "+r.product);o.value=r.policy_id;s.append(o);}
+ const b=node("button","Inspect policy timeline","action");b.type="button";p.append(l,s,b,out);
+ b.addEventListener("click",async()=>{b.disabled=true;s.disabled=true;out.textContent="Retrieving policy…";try{const r=await fetch("/api/policy-detail?policy_id="+encodeURIComponent(s.value));const v=await r.json();if(!r.ok)throw Error(v.error);out.replaceChildren(metrics([["Policy",v.policy.id],["Customer",v.policy.customer_id],["Servicing cases",num(v.service_cases.length)],["Support required",v.support_required?"Yes":"No"]]),table("Cross-system policy timeline",["Date","Business area","Event","Source reference"],v.timeline.map(e=>[e.date,label(e.area),label(e.event),e.reference])),table("Adjustment-derived version markers",["Version","Effective from","Effective to (exclusive)","Completed adjustments"],v.version_markers.map(e=>[num(e.version),e.effective_from,e.effective_to,e.adjustment_ids.join(", ")||"None"])),table("Linked servicing case history",["Case","Started (UTC)","Channel","Failure","Resolved"],v.service_cases.map(e=>[e.case_id,e.started_at.slice(0,16).replace("T"," "),e.channel,e.failure_reason?label(e.failure_reason):"None",e.resolved?"Yes":"No"])),node("p",v.limitations.join(" "),"note"));out.dataset.state="loaded";}catch(err){out.textContent="Unable to inspect policy: "+err.message;out.dataset.state="error";}finally{b.disabled=false;s.disabled=false;}});
+ return p;
 }
 function linkedReport(d){
  const c=$("content"),t=d.totals,p=node("section",null,"panel compact-controls"),l=node("label","Insurance product"),s=node("select");s.id="linked-product";l.htmlFor=s.id;
  for(const k of ["all","home","motor"]){const o=node("option",k==="all"?"All products":k);o.value=k;s.append(o);}s.value=linkedProduct;s.addEventListener("change",()=>{linkedProduct=s.value;load("linked");});p.append(l,s,node("p","Select a product to compare policy-linked service cases.","note"));
- c.append(p,metrics([["Linked policies",num(d.linked_policies)],["Linked customers",num(d.linked_customers)],["Service cases",num(t.cases)],["Digital incomplete rate",pct(t.incomplete_rate)]]),plot("Monthly digital incomplete rate",d.monthly.map(r=>[r.month,r.incomplete_rate]),pct),plot("Monthly servicing cases",d.monthly.map(r=>[r.month,r.cases])),table("Monthly service outcomes",["Month","Cases","Digital starts","Incomplete","Resolution","Fallback minutes"],d.monthly.map(r=>[r.month,num(r.cases),num(r.digital_starts),num(r.incomplete),pct(r.resolution_rate),num(r.fallback_minutes)])),table("Customer support cohorts",["Cohort","Cases","Digital starts","Incomplete rate","Resolution"],d.cohorts.map(r=>[label(r.cohort),num(r.cases),num(r.digital_starts),pct(r.incomplete_rate),pct(r.resolution_rate)])),table("Policy investigation preview",["Policy","Customer","Product","Cases","Fallback minutes"],d.policy_preview.map(r=>[r.policy_id,r.customer_id,r.product,num(r.cases),num(r.fallback_minutes)])),node("p","Dataset fingerprint: "+d.dataset_id.slice(0,12),"note"));
+ c.append(p,metrics([["Linked policies",num(d.linked_policies)],["Linked customers",num(d.linked_customers)],["Service cases",num(t.cases)],["Digital incomplete rate",pct(t.incomplete_rate)]]),plot("Monthly digital incomplete rate",d.monthly.map(r=>[r.month,r.incomplete_rate]),pct),plot("Monthly servicing cases",d.monthly.map(r=>[r.month,r.cases])),table("Monthly service outcomes",["Month","Cases","Digital starts","Incomplete","Resolution","Fallback minutes"],d.monthly.map(r=>[r.month,num(r.cases),num(r.digital_starts),num(r.incomplete),pct(r.resolution_rate),num(r.fallback_minutes)])),table("Customer support cohorts",["Cohort","Cases","Digital starts","Incomplete rate","Resolution"],d.cohorts.map(r=>[label(r.cohort),num(r.cases),num(r.digital_starts),pct(r.incomplete_rate),pct(r.resolution_rate)])),table("Policy investigation preview",["Policy","Customer","Product","Cases","Fallback minutes"],d.policy_preview.map(r=>[r.policy_id,r.customer_id,r.product,num(r.cases),num(r.fallback_minutes)])),node("p","Dataset fingerprint: "+d.dataset_id.slice(0,12),"note"),policyExplorer(d));
 }
 function verificationReport(d){
  const c=$("content"),p=node("section",null,"panel pilot-controls"),l=node("label","Pilot failure category"),s=node("select");s.id="pilot-reason";l.htmlFor=s.id;
