@@ -47,3 +47,18 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as err:
             self.read("/missing")
         self.assertEqual(err.exception.code,404)
+    def test_custom_zero_reach(self):
+        d=self.read("/api/decisions?reason=address_lookup&reach=0&support_reach=0&investment=1000&monthly_cost=0")
+        custom=next(o for o in d["options"] if o["option"]=="custom")
+        self.assertEqual(custom["avoided_contacts"]["mean"],0)
+        self.assertEqual(custom["value"]["mean"],-1000)
+        self.assertEqual(custom["assumptions"]["reach"],0)
+    def test_custom_invalid(self):
+        for query in ("reach=1.1","success=nan","investment=-1","reach=0&reach=1","unexpected=1","success="):
+            with self.assertRaises(HTTPError) as err:
+                self.read("/api/decisions?reason=address_lookup&"+query)
+            self.assertEqual(err.exception.code,422)
+    def test_custom_preserves_baseline(self):
+        a=self.read("/api/decisions?reason=payment")
+        b=self.read("/api/decisions?reason=payment&success=0.5")
+        self.assertEqual(a["options"],b["options"][:-1])
