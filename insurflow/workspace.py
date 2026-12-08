@@ -18,6 +18,8 @@ from .integration import response as mock_response
 from .ingestion import ingest
 from .incidents import investigate, FAULTS
 from .staffing import Demand, compare_staffing
+from .portfolio import joint_experiment
+from .ledger import report as ledger_report
 
 ASSETS = Path(__file__).with_name("web")
 
@@ -61,6 +63,23 @@ def make_server(customers=1000, seed=42, port=8090):
                 payload=diagnosis
             elif u.path=="/api/integration":
                 payload={"manifest":manifest,"mode":"In-process mock contract","source":"synthetic"}
+            elif u.path=="/api/ledger":
+                report=ledger_report(imported)
+                payload={"totals":report["totals"],"limitations":report["limitations"],
+                         "term_preview":report["terms"][:20],"invoice_preview":report["invoices"][:30]}
+            elif u.path=="/api/joint":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)-{"reason","contacts","current_agents","alternative_agents","servicing_share","annual_shifts"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Invalid joint decision parameters")
+                    payload=joint_experiment(records,q.get("reason",["address_lookup"])[0],
+                        Demand(contacts=int(q.get("contacts",["480"])[0])),
+                        current_agents=int(q.get("current_agents",["10"])[0]),
+                        alternative_agents=int(q.get("alternative_agents",["8"])[0]),
+                        servicing_share=float(q.get("servicing_share",[".5"])[0]),
+                        shifts=int(q.get("annual_shifts",["250"])[0]),runs=30,seed=seed)
+                except (ValueError,OverflowError) as exc:
+                    status,payload=422,{"error":str(exc)}
             elif u.path=="/api/staffing":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)
