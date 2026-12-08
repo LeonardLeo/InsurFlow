@@ -88,3 +88,16 @@ The executive overview ranks recorded fallback workload by handling minutes and 
 Run an Investment strategy comparison, then select Digital only or Combined technology and staffing in **Preserve this business case**. Preview the case, review its service, abandonment and expenditure thresholds, and record the exact configuration. The comparison and evidence record use the same model inputs. Export the record as JSON.
 
 In Benefit verification, select the recorded investment and download a synthetic benchmark CSV or upload a compatible synthetic file. The evaluator uses the supplied outcomes directly. It does not regenerate them from the planning assumptions. Previewing does not record a result; recording checks the preview fingerprint again. Duplicate evidence is retained once. No real policy data or personal data should be uploaded. See [investment evidence and supplied pilot observations](docs/investment-evidence.md).
+
+## Historical monitoring and verified source snapshots
+
+The executive overview compares two historical servicing windows. Open Policy journeys to select a 14-, 28- or 56-day period, product, support cohort and optional exclusive end date. The descriptive trigger uses a five-percentage-point change and at least 30 distinct relevant policies per period. It is not a significance test or a live alarm.
+
+The workspace now requires a stable source manifest and SHA-256 content digests for all eight insurance tables. The default source is an in-process synthetic adapter. To exercise a separate local source, run:
+
+```sh
+python -m insurflow.integration --customers 1000 --port 8080
+python -m insurflow.workspace --customers 1000 --port 8090 --source-port 8080
+```
+
+The integration centre can demonstrate changed content and mixed source revision failures even where record counts still match. See [source integrity and monitoring](docs/source-monitoring.md). This is not a live insurer or Guidewire adapter.

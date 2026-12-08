@@ -226,3 +226,40 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(result["status"],"customer_outcomes_review")
         self.assertEqual(result["observation_count"],4000)
         self.assertEqual(result["plan_id"],r["plan_id"])
+    def test_snapshot_provenance_api(self):
+        from insurflow.snapshot import manifest_for
+        d=self.read("/api/integration")
+        self.assertEqual(d["snapshot"]["snapshot_id"],manifest_for(generate_book(1000))["snapshot_id"])
+        self.assertEqual(d["snapshot"]["status"],"verified")
+        for fault in ("changed_content","changed_revision"):
+            r=self.read("/api/incident?fault="+fault)
+            self.assertEqual(r["status"],"blocked")
+            self.assertFalse(r["analytics_released"])
+    def test_monitoring_api(self):
+        from insurflow.linked import generate_linked
+        from insurflow.monitoring import monitor
+        book=generate_book(1000)
+        expected=monitor(book,generate_linked(book,1000),14,"home","support")
+        report=self.read("/api/monitoring?days=14&product=home&cohort=support")
+        self.assertEqual(report.pop("dataset_id"),self.read("/api/linked")["dataset_id"])
+        self.assertEqual(report,expected)
+    def test_invalid_monitoring_query(self):
+        for query in ("days=7","cohort=unknown","days=14&days=28","end=not-a-date","extra=1"):
+            with self.assertRaises(HTTPError) as err:
+                self.read("/api/monitoring?"+query)
+            self.assertEqual(err.exception.code,422)
+    def test_snapshot_adapter_startup(self):
+        from insurflow.snapshot import MemorySource
+        from insurflow.ingestion import IngestionError
+        book=generate_book(100)
+        source=MemorySource(book)
+        class Faulty:
+            def get(self,path):
+                data=source.get(path)
+                if path.startswith("/v1/customers?"):
+                    data["snapshot_id"]="0"*64
+                return data
+        with self.assertRaises(IngestionError):
+            make_server(customers=100,port=0,source=Faulty())
+        with make_server(customers=100,port=0,source=source) as server:
+            self.assertGreater(server.server_port,0)
