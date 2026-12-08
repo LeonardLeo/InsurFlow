@@ -2,6 +2,10 @@
 from pathlib import Path
 import json
 import threading
+import tempfile
+from insurflow.revisions import Registry
+from insurflow.snapshot import MemorySource
+from insurflow.lifecycle import generate_book
 from playwright.sync_api import sync_playwright,expect
 from insurflow.security import Access,new_user
 from insurflow.workspace import make_server
@@ -21,7 +25,12 @@ def test_authenticated_workflow():
     out=Path("browser-artifacts")
     out.mkdir(exist_ok=True)
     config={"schema":1,"audit_key":"ab"*32,"users":{r:new_user(r,PASSWORD,r) for r in ("analyst","reviewer","viewer")}}
-    with make_server(customers=1000,port=0,access=Access(config)) as server:
+    with tempfile.TemporaryDirectory() as folder:
+        with Registry(Path(folder)/"snapshots.sqlite3") as registry:
+            revision=registry.stage(MemorySource(generate_book(1000)))
+            registry.switch(revision,None)
+            source=registry.pinned_source()
+    with make_server(customers=1000,port=0,access=Access(config),source=source) as server:
         thread=threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
         base="http://127.0.0.1:"+str(server.server_port)
@@ -42,6 +51,8 @@ def test_authenticated_workflow():
                 page.get_by_role("button",name="Record investment case").click()
                 expect(page.locator(".investment-evidence [role=status]")).to_contain_text("Recorded investment #",timeout=30000)
                 page.locator('button[data-view="integration"]').click()
+                expect(page.get_by_role("heading",name="Active registry snapshot")).to_be_visible()
+                expect(page.locator(".registry-panel")).to_contain_text(revision)
                 expect(page.get_by_role("button",name="Export audit checkpoint")).to_be_visible()
                 with page.expect_download() as download:
                     page.get_by_role("button",name="Export audit checkpoint").click()

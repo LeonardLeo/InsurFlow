@@ -313,3 +313,23 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as err:
             self.post("/api/stress-search",{"plan":p,"agents":[8,8],"stress":.2},expected=200)
         self.assertEqual(err.exception.code,422)
+    def test_rebilling_api_reconciles_contract(self):
+        d=self.read("/api/rebilling")
+        p=d["preview"][0]["policy_id"]
+        r=self.read("/api/rebilling?policy_id="+p)
+        contract=self.read("/api/contracts?policy_id="+p)
+        self.assertEqual(r["revised_obligation_pence"],contract["amended_earned_pence"])
+        self.assertEqual(sum(x["amount_pence"] for x in r["schedule"]),r["revised_obligation_pence"])
+        self.assertEqual(d["totals"]["net_adjustment_pence"],self.read("/api/contracts")["totals"]["net_adjustment_pence"])
+        with self.assertRaises(HTTPError) as err:self.read("/api/rebilling?policy_id=unknown")
+        self.assertEqual(err.exception.code,422)
+    def test_hypothetical_rebilling_does_not_change_source(self):
+        p=self.read("/api/rebilling")["preview"][0]["policy_id"]
+        original=self.read("/api/rebilling?policy_id="+p)
+        contract=self.read("/api/contracts?policy_id="+p)
+        body={"policy_id":p,"amendments":[{"id":"test","date":contract["policy"]["start"],"changes":{"annual_premium_pence":0}}]}
+        r=self.post("/api/contract-preview",body,expected=200)["rebilling"]
+        self.assertEqual(r["revised_obligation_pence"],0)
+        self.assertEqual(r["recorded_receipts_pence"],original["recorded_receipts_pence"])
+        self.assertEqual(r["excess_recorded_receipts_pence"],r["recorded_receipts_pence"])
+        self.assertEqual(self.read("/api/rebilling?policy_id="+p),original)

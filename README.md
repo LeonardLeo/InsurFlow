@@ -120,3 +120,18 @@ python -m insurflow.workspace --access-config ./insurflow-access.json --audit-db
 Use a new database for authenticated mode; existing unsealed demo records are not silently migrated. On Unix, both files must be owner-only. Do not use the example account names as passwords. Analysts record evidence, reviewers record separately attributable reviews, and viewers browse existing reports. The integration centre verifies the keyed record chain and exports a checkpoint that can be retained separately. This remains a loopback-only research prototype, not production authentication, external SSO or an immutable audit service. See [local access and evidence governance](docs/local-governance.md).
 
 The workspace focus selector isolates a single report section without discarding its current results. Select All sections to restore the complete report. Desktop navigation is grouped by operational review, decisions and assurance.
+
+## Recalculate projected instalments
+
+Policy and billing now offers amendment-aware instalments. Inspect a policy's revised schedule, effective-date adjustments and source receipts. Earlier projected charges remain unchanged; later projected instalments are redistributed, or a signed correction is modelled where necessary. Hypothetical contract previews include the corresponding revised schedule. Outstanding amounts are obligations not covered by the limited recorded receipts, not arrears. See [billing and snapshot recovery](docs/rebilling-recovery.md).
+
+## Stage, activate and roll back source revisions
+
+```sh
+python -m insurflow.revisions insurflow-snapshots.sqlite3 stage --customers 1000 --seed 42
+python -m insurflow.revisions insurflow-snapshots.sqlite3 status
+python -m insurflow.revisions insurflow-snapshots.sqlite3 activate FULL_STAGED_ID --expected none
+python -m insurflow.workspace --demo --snapshot-db insurflow-snapshots.sqlite3
+```
+
+Replace FULL_STAGED_ID with the returned ID. Later activations and rollbacks require the current active full ID as --expected. Rollback only targets previously active snapshots. Restart the workspace to consume the selected revision. The owner-operated CLI does not expose remote mutation routes. Keep the registry outside version control.
