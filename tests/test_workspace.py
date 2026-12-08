@@ -81,3 +81,22 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as err:
                 self.read("/api/staffing?"+query)
             self.assertEqual(err.exception.code,422)
+    def test_joint_api(self):
+        r=self.read("/api/joint?contacts=100&current_agents=10&alternative_agents=8&servicing_share=0&reach=0")
+        self.assertEqual([o["option"] for o in r["options"]],["current","staffing_only","digital_only","combined"])
+        self.assertEqual(r["options"][2]["metrics"]["contacts_diverted"]["mean"],0)
+        self.assertEqual(r["intervention"]["reach"],0)
+    def test_joint_invalid(self):
+        for q in ("servicing_share=2","investment=1e300","profile=invalid","current_agents=0","reach=nan"):
+            with self.assertRaises(HTTPError) as err:
+                self.read("/api/joint?"+q)
+            self.assertEqual(err.exception.code,422)
+    def test_ledger_api(self):
+        r=self.read("/api/ledger")
+        t=r["totals"]
+        self.assertEqual(t["net_billed_pence"]-t["collected_pence"],t["outstanding_pence"]-t["credit_balance_pence"])
+        self.assertLessEqual(len(r["invoice_preview"]),30)
+        self.assertGreater(t["successor_terms"],0)
+    def test_staffing_peak(self):
+        r=self.read("/api/staffing?contacts=100&profile=morning_peak")
+        self.assertEqual(r["assumptions"]["profile"],"morning_peak")
