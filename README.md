@@ -135,3 +135,11 @@ python -m insurflow.workspace --demo --snapshot-db insurflow-snapshots.sqlite3
 ```
 
 Replace FULL_STAGED_ID with the returned ID. Later activations and rollbacks require the current active full ID as --expected. Rollback only targets previously active snapshots. Restart the workspace to consume the selected revision. The owner-operated CLI does not expose remote mutation routes. Keep the registry outside version control.
+
+## Measure local read performance
+
+```sh
+python -m insurflow.benchmark --customers 1000 10000 --workers 4 --repeats 4 --output performance.json
+```
+
+The benchmark measures workspace startup and concurrent read latency, and checks every response against the corresponding initial response digest. It is a local synthetic workload, not a production SLA. Expensive modelling and authenticated writes are outside this benchmark.

@@ -53,6 +53,10 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
     billing=portfolio_rebilling(imported)
     billing_index={r["policy_id"]:r for r in billing["reports"]}
     registry_revision=getattr(adapter,"registry_revision",None)
+    if registry_revision is not None and registry_revision!=snapshot["snapshot_id"]:
+        raise ValueError("Pinned registry revision does not match imported source")
+    # Immutable source: calculate this projection once rather than on every read.
+    ledger=ledger_report(imported)
     contract_index={r['policy_id']:r for r in contracts['reports']}
     policy_index={p['id']:p for p in imported['policies']}
     diagnosis=diagnose(records)
@@ -371,9 +375,8 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 except ValueError as exc:
                     status,payload=422,{"error":str(exc)}
             elif u.path=="/api/ledger":
-                report=ledger_report(imported)
-                payload={"totals":report["totals"],"limitations":report["limitations"],
-                         "term_preview":report["terms"][:20],"invoice_preview":report["invoices"][:30]}
+                payload={"totals":ledger["totals"],"limitations":ledger["limitations"],
+                         "term_preview":ledger["terms"][:20],"invoice_preview":ledger["invoices"][:30]}
             elif u.path=="/api/joint":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)

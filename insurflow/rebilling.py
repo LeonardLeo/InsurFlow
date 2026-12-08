@@ -4,8 +4,7 @@ A forecast of obligations, not an executed invoice or payment ledger.
 """
 from collections import defaultdict
 from datetime import date,timedelta
-from fractions import Fraction
-from .amendments import baseline,version_contract,projected_contract,rounded_pence
+from .amendments import baseline,version_contract,projected_contract
 from .lifecycle import validate_book
 
 def distribute(total,dates):
@@ -26,7 +25,11 @@ def reprice(policy,contract,payments=()):
                         "changes":{k:v for k,v in row["after"].items() if row["before"][k]!=v} or
                                   {"annual_premium_pence":row["after"]["annual_premium_pence"]}})
     checked=version_contract(policy,baseline(policy),changes)
-    if any(checked[k]!=contract[k] for k in ("base_earned_pence","amended_earned_pence","net_adjustment_pence")):
+    def without_ids(rows):
+        return [{k:v for k,v in row.items() if k!="amendment_ids"} for row in rows]
+    if (any(checked[k]!=contract[k] for k in ("base_earned_pence","amended_earned_pence","net_adjustment_pence","covered_days","scheduled_days"))
+        or without_ids(checked["versions"])!=without_ids(contract["versions"])
+        or without_ids(checked["adjustments"])!=without_ids(contract["adjustments"])):
         raise ValueError("Contract premium totals do not reconcile")
     span=(scheduled-start).days
     dates=sorted({start+timedelta(days=span*i//12) for i in range(12) if start+timedelta(days=span*i//12)<end})

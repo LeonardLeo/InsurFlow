@@ -69,6 +69,9 @@ class RebillingTests(unittest.TestCase):
         r=version_contract(self.policy,baseline(self.policy),[])
         r["amended_earned_pence"]+=1
         with self.assertRaises(ValueError):reprice(self.policy,r)
+        r=version_contract(self.policy,baseline(self.policy),[])
+        r["versions"][0]["state"]["excess_pence"]+=1
+        with self.assertRaises(ValueError):reprice(self.policy,r)
     def test_portfolio_reconciles_and_source_immutable(self):
         book=generate_book(1000)
         original=copy.deepcopy(book)
