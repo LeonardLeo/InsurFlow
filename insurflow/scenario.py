@@ -27,15 +27,15 @@ class Intervention:
             if not math.isfinite(v) or v < 0: raise ValueError(key)
 
 
-def prepare(events):
+def prepare(events, eligible_case_ids=None):
     groups=defaultdict(list); seen=set()
     for e in events:
         if e.event_id in seen: raise ValueError('duplicate event')
         seen.add(e.event_id); groups[e.case_id].append(e)
     rows=[]
-    for _, es in sorted(groups.items()):
+    for case_id, es in sorted(groups.items()):
         es.sort(key=lambda e: datetime.fromisoformat(e.timestamp))
-        fallback=any(e.activity=='digital_incomplete' for e in es)
+        fallback=any(e.activity=='digital_incomplete' for e in es) and (eligible_case_ids is None or case_id in eligible_case_ids)
         if len({e.support_required for e in es}) != 1: raise ValueError('inconsistent support cohort')
         rows.append((es[0].support_required, fallback, es[-1].activity=='resolved',sum(e.duration_minutes for e in es),sum(e.duration_minutes for e in es if e.activity=='contact_received')))
     if not rows: raise ValueError('no cases')
@@ -62,9 +62,9 @@ def trial(rows, config, seed):
     return out
 
 
-def experiment(events, config=Intervention(), runs=100, seed=42):
+def experiment(events, config=Intervention(), runs=100, seed=42, eligible_case_ids=None):
     if not isinstance(runs,int) or not 1 <= runs <= 1000: raise ValueError('runs must be 1..1000')
-    rows=prepare(events); results=[trial(rows,config,seed+i) for i in range(runs)]
+    rows=prepare(events, eligible_case_ids); results=[trial(rows,config,seed+i) for i in range(runs)]
     summary={}
     for g in results[0]:
         summary[g]={}
