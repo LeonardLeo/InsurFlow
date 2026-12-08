@@ -18,3 +18,4 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python -m insurflow.discovery --cases 10000 --seed 42
       - run: python -m insurflow.diagnosis --cases 10000 --seed 42
+      - run: python -m insurflow.options --cases 10000 --runs 20 --seed 42
