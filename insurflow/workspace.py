@@ -1,6 +1,8 @@
 """Local synthetic management workspace."""
 import argparse
 import json
+import math
+from dataclasses import replace
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,9 +25,11 @@ def make_server(customers=1000, seed=42, port=8090):
     overview=analyse_book(imported)
     diagnosis=diagnose(records)
     @lru_cache(maxsize=4)
-    def decisions(reason):
+    def decisions(reason, custom=()):
         options=illustrative_options()
         options.pop("no_change")
+        if custom:
+            options["custom"] = replace(options["digital_repair"], **dict(custom))
         return compare_options(records,reason,options,runs=30,seed=seed)
     class Handler(BaseHTTPRequestHandler):
         def send_payload(self,status,payload,content_type):
@@ -52,13 +56,25 @@ def make_server(customers=1000, seed=42, port=8090):
             elif u.path=="/api/integration":
                 payload={"manifest":manifest,"mode":"In-process mock contract","source":"synthetic"}
             elif u.path=="/api/decisions":
-                q=parse_qs(u.query)
+                q=parse_qs(u.query,keep_blank_values=True)
                 reason=q.get("reason",["address_lookup"])
                 if len(reason)!=1 or reason[0] not in REASONS[:-1]:
                     status,payload=400,{"error":"Invalid failure category"}
                 else:
                     try:
-                        payload=decisions(reason[0])
+                        bounds={"reach":(0,1),"support_reach":(0,1),"success":(0,1),"extra_failure_risk":(0,1),"investment":(0,10000000),"monthly_cost":(0,1000000),"review_minutes":(0,120)}
+                        custom=[]
+                        for key,values in q.items():
+                            if key=="reason":
+                                continue
+                            if key not in bounds or len(values)!=1:
+                                raise ValueError("Invalid assumption: "+key)
+                            value=float(values[0])
+                            lo,hi=bounds[key]
+                            if not math.isfinite(value) or not lo<=value<=hi:
+                                raise ValueError("Assumption outside allowed range: "+key)
+                            custom.append((key,value))
+                        payload=decisions(reason[0],tuple(sorted(custom)))
                     except ValueError as exc:
                         status,payload=422,{"error":str(exc)}
             else:
