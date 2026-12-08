@@ -115,7 +115,11 @@ def test_workspaces(base_url):
             page.get_by_role("button",name="Build evidence dossier").click()
             expect(page.locator("#evidence-result")).to_have_attribute("data-state","loaded",timeout=30000)
             page.get_by_role("button",name="Record dossier",exact=True).click()
-            expect(page.locator(".evidence-panel [role=status]")).to_contain_text("dossier #",timeout=30000)
+            expected="Recorded dossier #" if name=="desktop" else "Already recorded as #"
+            expect(page.locator(".evidence-panel [role=status]")).to_contain_text(expected,timeout=30000)
+            history=page.request.get(base_url+"/api/history?kind=decision").json()
+            assert len(history["entries"])==1
+            assert history["entries"][0]["result"]["option"]=="assisted_digital"
             with page.expect_download() as download:
                 page.get_by_role("button",name="Export dossier JSON").click()
             assert download.value.suggested_filename.startswith("insurflow-evidence-")
