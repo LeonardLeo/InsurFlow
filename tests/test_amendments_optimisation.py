@@ -91,7 +91,7 @@ class OptimisationTests(unittest.TestCase):
         self.assertEqual(r["feasible_count"],6)
         self.assertEqual(r["selected"],{"strategy":"staffing_only","agents":8})
         for c in r["candidates"]:
-            self.assertEqual(len(c["scenarios"]),3)
+            self.assertEqual(len(c["scenarios"]),4)
             self.assertTrue(all(v=="met" for s in c["scenarios"] for v in s["checks"].values()))
     def test_no_feasible_and_zero_demand(self):
         p=self.plan();p["gates"]["max_annual_cost_change"]=-10000000
@@ -120,8 +120,19 @@ class OptimisationTests(unittest.TestCase):
     def test_staffing_only_independent_of_technology(self):
         r=search(self.records,self.plan(),[10],runs=10)
         c=next(x for x in r["candidates"] if x["strategy"]=="staffing_only")
-        a,b,cstress=c["scenarios"]
+        a,b,cstress,compound=c["scenarios"]
         self.assertEqual(a["service_p05"],cstress["service_p05"])
         self.assertEqual(a["cost_change_p95"],0)
         self.assertEqual(b["cost_change_p95"],0)
         self.assertEqual(cstress["cost_change_p95"],0)
+        self.assertEqual(b["service_p05"],compound["service_p05"])
+        self.assertEqual(compound["cost_change_p95"],0)
+    def test_source_provenance_and_compound_assumptions(self):
+        p=self.plan()
+        r=search(self.records,p,[8],runs=10,dataset_id="a"*64)
+        self.assertEqual(r["dataset_id"],"a"*64)
+        self.assertEqual(r["servicing_records_id"],fingerprint(self.records))
+        inputs={x["scenario"]:x for x in r["scenario_inputs"]}
+        self.assertEqual(inputs["compound_pressure"]["demand"],inputs["demand_pressure"]["demand"])
+        self.assertEqual(inputs["compound_pressure"]["intervention"],inputs["technology_underperformance"]["intervention"])
+        self.assertNotEqual(r["search_id"],search(self.records,p,[8],runs=10,dataset_id="b"*64)["search_id"])

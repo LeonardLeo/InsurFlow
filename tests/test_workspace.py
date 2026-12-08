@@ -307,7 +307,9 @@ class WorkspaceTests(unittest.TestCase):
         r=self.post("/api/stress-search",{"plan":p,"agents":[8,10],"stress":.2},expected=200)
         self.assertEqual(len(r["candidates"]),4)
         self.assertEqual(r["dataset_id"],self.read("/api/linked")["dataset_id"])
-        self.assertTrue(all(len(c["scenarios"])==3 for c in r["candidates"]))
+        from insurflow.evidence import fingerprint
+        self.assertEqual(r["search_id"],fingerprint({k:v for k,v in r.items() if k!="search_id"}))
+        self.assertTrue(all(len(c["scenarios"])==4 for c in r["candidates"]))
         with self.assertRaises(HTTPError) as err:
             self.post("/api/stress-search",{"plan":p,"agents":[8,8],"stress":.2},expected=200)
         self.assertEqual(err.exception.code,422)

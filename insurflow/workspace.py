@@ -89,8 +89,8 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 if u.path=="/api/stress-search":
                     if set(q)!={"plan","agents","stress"}:
                         raise ValueError("Invalid search request")
-                    result=search(records,q["plan"],q["agents"],runs=20,seed=seed,stress=q["stress"])
-                    return self.send_payload(200,json.dumps({**result,"dataset_id":dataset_id},allow_nan=False).encode(),"application/json")
+                    result=search(records,q["plan"],q["agents"],runs=20,seed=seed,stress=q["stress"],dataset_id=dataset_id)
+                    return self.send_payload(200,json.dumps(result,allow_nan=False).encode(),"application/json")
                 if u.path=="/api/contract-preview":
                     if set(q)!={"policy_id","amendments"} or not isinstance(q["amendments"],list) or len(q["amendments"])>12:
                         raise ValueError("Invalid contract preview")

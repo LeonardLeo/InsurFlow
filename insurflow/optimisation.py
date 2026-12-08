@@ -1,13 +1,14 @@
 """Bounded scenario search, with explicit feasibility and no automatic approval."""
-from dataclasses import replace
+from dataclasses import replace, asdict
 import math
+import re
 from .investment_evidence import normalise_plan
 from .portfolio import joint_experiment
 from .scenario import Intervention
 from .staffing import Demand
 from .evidence import fingerprint
 
-def search(records,plan,agents,runs=20,seed=42,stress=.2):
+def search(records,plan,agents,runs=20,seed=42,stress=.2,dataset_id=None):
     p=normalise_plan(plan)
     if not isinstance(agents,(list,tuple)) or not 1<=len(agents)<=6 or any(type(n) is not int or not 1<=n<=200 for n in agents) or len(set(agents))!=len(agents):
         raise ValueError("Choose one to six distinct integer staffing levels")
@@ -20,12 +21,14 @@ def search(records,plan,agents,runs=20,seed=42,stress=.2):
     if d.contacts*(1+stress)>5000 or d.handle_minutes*(1+stress)>120:
         raise ValueError("Stress demand exceeds prototype limits")
     records=list(records)
-    scenarios=[("base",d,config),
-        ("demand_pressure",replace(d,contacts=round(d.contacts*(1+stress)),handle_minutes=d.handle_minutes*(1+stress)),config),
-        ("technology_underperformance",d,replace(config,success=config.success*(1-stress),
-            reach=config.reach*(1-stress),support_reach=config.support_reach*(1-stress),
-            extra_failure_risk=min(1,config.extra_failure_risk*(1+stress)),
-            investment=config.investment*(1+stress),monthly_cost=config.monthly_cost*(1+stress)))]
+    if dataset_id is not None and (not isinstance(dataset_id,str) or not re.fullmatch(r"[0-9a-f]{64}",dataset_id)):
+        raise ValueError("Invalid source dataset fingerprint")
+    stressed_demand=replace(d,contacts=round(d.contacts*(1+stress)),handle_minutes=d.handle_minutes*(1+stress))
+    stressed_config=replace(config,success=config.success*(1-stress),reach=config.reach*(1-stress),
+        support_reach=config.support_reach*(1-stress),extra_failure_risk=min(1,config.extra_failure_risk*(1+stress)),
+        investment=config.investment*(1+stress),monthly_cost=config.monthly_cost*(1+stress))
+    scenarios=[("base",d,config),("demand_pressure",stressed_demand,config),
+               ("technology_underperformance",d,stressed_config),("compound_pressure",stressed_demand,stressed_config)]
     if any(c.investment>10000000 or c.monthly_cost>1000000 for _,_,c in scenarios):
         raise ValueError("Stress costs exceed prototype limits")
     gates=p["gates"]
@@ -62,11 +65,13 @@ def search(records,plan,agents,runs=20,seed=42,stress=.2):
     # Among feasible discrete candidates, minimum worst-case expenditure change.
     selected=min(feasible,key=lambda r:(r["worst_cost_change_p95"],r["agents"],r["strategy"])) if feasible else None
     result={"schema":"insurflow-stress-search-v1","plan":p,"agents":sorted(agents),"runs":runs,"seed":seed,
-            "stress":stress,"candidates":rows,"feasible_count":len(feasible),
+            "stress":stress,"dataset_id":dataset_id,"servicing_records_id":fingerprint(records),
+            "scenario_inputs":[{"scenario":name,"demand":asdict(demand),"intervention":asdict(intervention)} for name,demand,intervention in scenarios],
+            "candidates":rows,"feasible_count":len(feasible),
             "selected":None if selected is None else {"strategy":selected["strategy"],"agents":selected["agents"]},
             "status":"candidate_for_further_review" if selected else "no_feasible_candidate",
             "limitations":["Finite grid search, not a global optimum or a staffing recommendation.",
-                           "Each candidate must meet all planning gates in all three scenarios. No pilot approval is implied.",
+                           "Each candidate must meet all planning gates in all four scenarios. No pilot approval is implied.",
                            "Stress scenarios are illustrative, not probability-weighted forecasts.",
                            "Cost change uses the current staffing baseline within each scenario, not realised savings.",
                            "Simulation percentiles are conditional and subject to Monte Carlo error."]}

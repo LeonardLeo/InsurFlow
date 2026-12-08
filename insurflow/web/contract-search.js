@@ -44,7 +44,7 @@ function contractPanel(){
 }
 function stressPanel(d){
  const p=node("section",null,"panel stress-panel");
- p.append(node("div","ROBUST DECISION SEARCH","eyebrow"),node("h2","Find feasible staffing and technology combinations"),node("p","Search a bounded staffing grid under base conditions, demand pressure and technology underperformance. All gates must pass in all scenarios.","note"));
+ p.append(node("div","ROBUST DECISION SEARCH","eyebrow"),node("h2","Find feasible staffing and technology combinations"),node("p","Search a bounded staffing grid under base conditions, demand pressure, technology underperformance and both pressures together. All gates must pass in all four scenarios.","note"));
  const f=node("form"),g=node("div",null,"assumption-grid"),l=node("label","Candidate staffing levels (comma separated)"),agents=node("input");
  const current=d.options.find(o=>o.option==="current").agents;
  const alternative=d.options.find(o=>o.option==="staffing_only").agents;
@@ -56,7 +56,7 @@ function stressPanel(d){
  const run=node("button","Search feasible combinations","action"),status=node("p",null,"note"),out=node("div");run.type="submit";status.setAttribute("role","status");out.id="stress-result";
  g.append(l,sl,al,bl,cl);f.append(g,run);p.append(f,status,out);
  f.addEventListener("input",()=>{out.replaceChildren();delete out.dataset.state;status.textContent="Inputs changed. Run a new search.";});
- f.addEventListener("submit",async e=>{e.preventDefault();run.disabled=true;for(const i of g.querySelectorAll("input"))i.disabled=true;out.replaceChildren();delete out.dataset.state;status.textContent="Evaluating candidate strategies across three scenarios…";
+ f.addEventListener("submit",async e=>{e.preventDefault();run.disabled=true;for(const i of g.querySelectorAll("input"))i.disabled=true;out.replaceChildren();delete out.dataset.state;status.textContent="Evaluating candidate strategies across four scenarios…";
  try{
  const plan={reason:d.reason,strategy:"combined",demand:d.demand,intervention:d.intervention,current_agents:current,alternative_agents:alternative,servicing_share:d.servicing_share,annual_shifts:d.annual_shifts,gates:{min_service_level:Number(service.value),max_abandonment:Number(abandonment.value),max_annual_cost_change:Number(cost.value)}};
  const r=await evidenceRequest("/api/stress-search",{plan,agents:agents.value.split(",").map(s=>Number(s.trim())),stress:Number(stress.value)});
