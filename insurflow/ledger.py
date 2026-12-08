@@ -116,7 +116,7 @@ def validate_projection(projection,book):
         invoice_dates.add(key); billed[r["term_id"]]+=r["net_due_pence"]
     if any(billed[k]!=v for k,v in expected_earned.items()):
         raise ValueError("Term billing does not reconcile")
-    collected=defaultdict(int); used_source=set()
+    collected=defaultdict(int); used_source=set(); assumed=set()
     for r in indexes["receipts"].values():
         invoice=invoices.get(r["invoice_id"])
         if not invoice or type(r["amount_pence"]) is not int or r["amount_pence"]<0 or r["date"]<invoice["due_date"]:
@@ -128,9 +128,15 @@ def validate_projection(projection,book):
                 or invoice["due_date"]!=t["start"] or r["date"]!=p["date"] or r["amount_pence"]!=p["amount_pence"]):
                 raise ValueError("Source receipt mismatch")
             used_source.add(r["id"])
-        elif r["origin"]!="assumed_paid" or (t["origin"]=="source_policy" and invoice["due_date"]==t["start"]):
-            raise ValueError("Invalid receipt origin")
+        elif (r["origin"]!="assumed_paid" or (t["origin"]=="source_policy" and invoice["due_date"]==t["start"])
+              or r["invoice_id"] in assumed or r["amount_pence"]!=invoice["net_due_pence"] or r["date"]!=invoice["due_date"]):
+            raise ValueError("Invalid receipt origin or amount")
+        else:
+            assumed.add(r["invoice_id"])
         collected[r["invoice_id"]]+=r["amount_pence"]
+    expected_assumed={k for k,r in invoices.items() if not (terms[r["term_id"]]["origin"]=="source_policy" and r["due_date"]==terms[r["term_id"]]["start"])}
+    if assumed!=expected_assumed:
+        raise ValueError("Missing assumed receipt")
     if used_source!=set(source_payments):
         raise ValueError("Missing source receipt")
     return {"terms":len(terms),"successor_terms":len(successors),"invoices":len(invoices),
