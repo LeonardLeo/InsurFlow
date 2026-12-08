@@ -17,6 +17,7 @@ from .discovery import discover
 from .options import compare_options, illustrative_options
 from .snapshot import MemorySource, HttpSource, import_snapshot
 from .monitoring import monitor
+from .executive import render_brief
 from .incidents import investigate, FAULTS
 from .staffing import Demand, compare_staffing
 from .portfolio import joint_experiment
@@ -177,6 +178,17 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         raise ValueError("Choose a single policy")
                     payload=policy_detail(imported,records,q["policy_id"][0])
                 except ValueError as exc:
+                    status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/executive-report":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q) not in ({"investment_id"},{"investment_id","pilot_id"}) or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Choose a recorded investment and optional supplied pilot")
+                    investment=audit.get(dataset_id,"investment",int(q["investment_id"][0]))
+                    pilot=audit.get(dataset_id,"supplied_pilot",int(q["pilot_id"][0])) if "pilot_id" in q else None
+                    html=render_brief(investment,pilot)
+                    return self.send_payload(200,html.encode(),"text/html; charset=utf-8")
+                except (ValueError,OverflowError,KeyError) as exc:
                     status,payload=422,{"error":str(exc)}
             elif u.path=="/api/pilot-template":
                 try:

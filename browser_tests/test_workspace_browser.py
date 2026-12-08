@@ -156,6 +156,11 @@ def test_workspaces(base_url):
             with page.expect_download() as pilot_download:
                 page.get_by_role("button",name="Export supplied pilot report").click()
             assert pilot_download.value.suggested_filename.startswith("supplied-pilot-")
+            with page.expect_download() as report_download:
+                page.get_by_role("button",name="Export management brief").click()
+            assert report_download.value.suggested_filename.endswith(".html")
+            report_download.value.save_as(str(output/f"{name}-management-brief.html"))
+            assert "No deployment authorised" in (output/f"{name}-management-brief.html").read_text(encoding="utf-8")
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(output/f"{name}-supplied-pilot.png"),full_page=True)
             page.locator("#pilot-file").set_input_files({"name":"invalid.csv","mimeType":"text/csv","buffer":b"name,email\\ninvalid,example\\n"})

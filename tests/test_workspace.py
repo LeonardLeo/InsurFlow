@@ -263,3 +263,17 @@ class WorkspaceTests(unittest.TestCase):
             make_server(customers=100,port=0,source=Faulty())
         with make_server(customers=100,port=0,source=source) as server:
             self.assertGreater(server.server_port,0)
+    def test_executive_brief_api(self):
+        from insurflow.investment_evidence import demo_csv
+        _,r,entry=self.sample_investment()
+        body={"investment_id":entry,"csv":demo_csv(r["plan_id"],"small")}
+        preview=self.post("/api/pilot-observations",body,expected=200)
+        saved=self.post("/api/pilot-observations",{**body,"evidence_id":preview["evidence_id"]})
+        with urlopen(self.base+"/api/executive-report?investment_id="+str(entry)+"&pilot_id="+str(saved["audit"]["id"]),timeout=30) as response:
+            self.assertEqual(response.headers.get_content_type(),"text/html")
+            html=response.read().decode()
+            self.assertIn(r["plan_id"],html)
+            self.assertIn(preview["evidence_id"],html)
+        with self.assertRaises(HTTPError) as err:
+            self.read("/api/executive-report?investment_id=999999")
+        self.assertEqual(err.exception.code,422)

@@ -16,6 +16,12 @@ function fieldSelect(id,title,options){
 function fieldNumber(title,value,min,max,step){
  const l=node("label",title),i=node("input");i.type="number";i.required=true;i.value=value;i.min=min;i.max=max;i.step=step;l.append(i);return [l,i];
 }
+function executiveExport(actions,investmentId,pilotId,status){
+ if(actions.querySelector(".executive-export"))return;
+ const b=node("button","Export management brief","secondary-action executive-export");b.type="button";
+ b.addEventListener("click",async()=>{b.disabled=true;try{const q=new URLSearchParams({investment_id:investmentId});if(pilotId)q.set("pilot_id",pilotId);const r=await fetch("/api/executive-report?"+q);if(!r.ok)throw Error((await r.json()).error);exportFile("insurflow-management-brief-"+investmentId+(pilotId?"-"+pilotId:"")+".html",await r.text(),"text/html");}catch(err){status.textContent="Unable to export brief: "+err.message;}finally{b.disabled=false;}});
+ actions.append(b);
+}
 function investmentEvidencePanel(d){
  const p=node("section",null,"panel investment-evidence");
  p.append(node("div","INVESTMENT RECORD","eyebrow"),node("h2","Preserve this business case"),
@@ -49,7 +55,7 @@ function investmentEvidencePanel(d){
    status.textContent="Business case preview ready. No deployment authorised.";
    save.addEventListener("click",async()=>{save.disabled=true;try{
      const saved=await evidenceRequest("/api/investment-evidence",{plan,evidence_id:r.evidence_id});
-     chosenInvestment=saved.audit.id;status.textContent="Recorded investment #"+saved.audit.id;
+     chosenInvestment=saved.audit.id;status.textContent="Recorded investment #"+saved.audit.id;executiveExport(actions,saved.audit.id,null,status);
      if(!actions.querySelector(".open-pilot")){const next=node("button","Evaluate supplied pilot observations","secondary-action open-pilot");next.type="button";next.addEventListener("click",()=>load("verification"));actions.append(next);}
     }catch(err){status.textContent="Unable to record investment: "+err.message;}finally{save.disabled=false;}});
    download.addEventListener("click",()=>exportFile("investment-"+r.plan_id.slice(0,12)+".json",JSON.stringify(r,null,2)));
@@ -86,7 +92,7 @@ function suppliedPilotPanel(){
     table("Planning checks retained",["Gate","Status"],Object.entries(d.planning_checks).map(([k,v])=>[label(k),label(v.status)])),node("p",d.source+". Observation fingerprint "+d.observation_fingerprint.slice(0,16),"note"),node("p",d.limitations.join(" "),"note"));
    const actions=node("div",null,"evidence-actions"),save=node("button","Record supplied pilot","action"),download=node("button","Export supplied pilot report","secondary-action");
    save.type=download.type="button";actions.append(save,download);out.append(actions);out.dataset.state="loaded";status.textContent="Supplied pilot assessed. No deployment authorised.";
-   save.addEventListener("click",async()=>{save.disabled=true;try{const saved=await evidenceRequest("/api/pilot-observations",{...body,evidence_id:d.evidence_id});status.textContent="Recorded supplied pilot #"+saved.audit.id;if(history.open)await refreshHistory("supplied_pilot",history);}catch(err){status.textContent="Unable to record pilot: "+err.message;}finally{save.disabled=false;}});
+   save.addEventListener("click",async()=>{save.disabled=true;try{const saved=await evidenceRequest("/api/pilot-observations",{...body,evidence_id:d.evidence_id});status.textContent="Recorded supplied pilot #"+saved.audit.id;executiveExport(actions,body.investment_id,saved.audit.id,status);if(history.open)await refreshHistory("supplied_pilot",history);}catch(err){status.textContent="Unable to record pilot: "+err.message;}finally{save.disabled=false;}});
    download.addEventListener("click",()=>exportFile("supplied-pilot-"+d.evidence_id.slice(0,12)+".json",JSON.stringify(d,null,2)));
   }catch(err){out.dataset.state="error";status.textContent="Unable to evaluate CSV: "+err.message;}finally{run.disabled=false;s.disabled=false;file.disabled=false;}
  });

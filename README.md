@@ -101,3 +101,5 @@ python -m insurflow.workspace --customers 1000 --port 8090 --source-port 8080
 ```
 
 The integration centre can demonstrate changed content and mixed source revision failures even where record counts still match. See [source integrity and monitoring](docs/source-monitoring.md). This is not a live insurer or Guidewire adapter.
+
+Recorded investment cases and supplied pilot evaluations can also be exported as a standalone printable management brief. The report includes all strategy comparisons, decision checks, selected assumptions, evidence fingerprints and limitations. Open the HTML file in a browser and use the browser print command for a paper or PDF copy. The report is not a deployment authorisation.
