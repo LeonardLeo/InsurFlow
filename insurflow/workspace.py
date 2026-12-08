@@ -1,0 +1,80 @@
+"""Local synthetic management workspace."""
+import argparse
+import json
+from functools import lru_cache
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
+from .lifecycle import generate_book
+from .business import analyse_book
+from .diagnosis import synthetic_records, diagnose, REASONS
+from .options import compare_options, illustrative_options
+from .integration import response as mock_response
+from .ingestion import ingest
+
+ASSETS = Path(__file__).with_name("web")
+
+def make_server(customers=1000, seed=42, port=8090):
+    if not 100 <= customers <= 10000:
+        raise ValueError("customers must be 100..10000")
+    book=generate_book(customers,seed)
+    records=list(synthetic_records(customers,seed))
+    imported,manifest=ingest(lambda path:mock_response(book,path)[1])
+    overview=analyse_book(imported)
+    diagnosis=diagnose(records)
+    @lru_cache(maxsize=4)
+    def decisions(reason):
+        options=illustrative_options()
+        options.pop("no_change")
+        return compare_options(records,reason,options,runs=30,seed=seed)
+    class Handler(BaseHTTPRequestHandler):
+        def send_payload(self,status,payload,content_type):
+            self.send_response(status)
+            self.send_header("Content-Type",content_type)
+            self.send_header("Content-Length",str(len(payload)))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Content-Security-Policy","default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+            self.end_headers()
+            self.wfile.write(payload)
+        def do_GET(self):
+            u=urlsplit(self.path)
+            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}
+            if u.path in assets:
+                filename,kind=assets[u.path]
+                self.send_payload(200,(ASSETS/filename).read_bytes(),kind)
+                return
+            status=200
+            if u.path=="/api/overview":
+                payload=overview
+            elif u.path=="/api/diagnosis":
+                payload=diagnosis
+            elif u.path=="/api/integration":
+                payload={"manifest":manifest,"mode":"In-process mock contract","source":"synthetic"}
+            elif u.path=="/api/decisions":
+                q=parse_qs(u.query)
+                reason=q.get("reason",["address_lookup"])
+                if len(reason)!=1 or reason[0] not in REASONS[:-1]:
+                    status,payload=400,{"error":"Invalid failure category"}
+                else:
+                    try:
+                        payload=decisions(reason[0])
+                    except ValueError as exc:
+                        status,payload=422,{"error":str(exc)}
+            else:
+                status,payload=404,{"error":"Not found"}
+            self.send_payload(status,json.dumps(payload,allow_nan=False).encode(),"application/json")
+    return ThreadingHTTPServer(("127.0.0.1",port),Handler)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--customers",type=int,default=1000)
+    p.add_argument("--seed",type=int,default=42)
+    p.add_argument("--port",type=int,default=8090)
+    a=p.parse_args()
+    with make_server(a.customers,a.seed,a.port) as server:
+        print("InsurFlow workspace: http://127.0.0.1:"+str(server.server_port),flush=True)
+        server.serve_forever()
+
+if __name__=="__main__":
+    main()
