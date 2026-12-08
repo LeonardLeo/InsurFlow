@@ -78,3 +78,7 @@ Read [the modelling notes](docs/connected-decisions.md) before interpreting the 
 The Policy journeys workspace filters the linked servicing records by product and reports monthly service outcomes. A selected policy opens its source timeline, linked case history and adjustment-derived version markers. The Benefit verification workspace compares a fictional treatment group with a control group. It records insufficient evidence when sample or customer outcome requirements are not supported. The verification results and integration investigations can be recorded in the local SQLite history store and exported as JSON. The database is excluded from version control. Use a different database path for separate research environments.
 
 See [linked evidence and verification](docs/linked-evidence.md) for the data provenance, screening rules and history boundaries. Pilot results are simulated, not evidence of a real operational deployment.
+
+## Build a decision dossier
+
+The executive overview ranks recorded fallback workload by handling minutes and shows affected cases, distinct policies and cohort rates. A known failure category opens the decision laboratory. Select a predefined intervention to build a dossier with its comparison, a matching simulated pilot, exact assumptions and evidence fingerprint. A dossier can be recorded once for the same dataset and configuration or exported as JSON. It does not authorise a deployment. See [decision evidence](docs/decision-evidence.md).

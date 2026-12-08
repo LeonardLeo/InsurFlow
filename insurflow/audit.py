@@ -23,7 +23,7 @@ class AuditStore:
                 payload TEXT NOT NULL)""")
             self.db.execute("CREATE INDEX IF NOT EXISTS history_scope ON investigations(dataset_id,kind,id)")
     def record(self,dataset_id,kind,result):
-        if kind not in ("integration","verification"):
+        if kind not in ("integration","verification","decision"):
             raise ValueError("Unknown investigation kind")
         if not isinstance(dataset_id,str) or len(dataset_id)!=64:
             raise ValueError("Invalid dataset fingerprint")
@@ -32,11 +32,15 @@ class AuditStore:
             raise ValueError("Investigation exceeds storage limit")
         now=datetime.now(timezone.utc).isoformat()
         with self.lock,self.db:
+            if kind=="decision":
+                existing=self.db.execute("SELECT id,recorded_at FROM investigations WHERE dataset_id=? AND kind=? AND payload=? ORDER BY id LIMIT 1",(dataset_id,kind,payload)).fetchone()
+                if existing:
+                    return {"id":existing[0],"recorded_at":existing[1],"dataset_id":dataset_id,"kind":kind,"status":result["status"],"already_recorded":True}
             cur=self.db.execute("INSERT INTO investigations(recorded_at,dataset_id,kind,status,payload) VALUES(?,?,?,?,?)",
                                 (now,dataset_id,kind,result["status"],payload))
             return {"id":cur.lastrowid,"recorded_at":now,"dataset_id":dataset_id,"kind":kind,"status":result["status"]}
     def history(self,dataset_id,kind=None,limit=20):
-        if kind not in (None,"integration","verification") or type(limit) is not int or not 1<=limit<=100:
+        if kind not in (None,"integration","verification","decision") or type(limit) is not int or not 1<=limit<=100:
             raise ValueError("Invalid history query")
         query="SELECT id,recorded_at,dataset_id,kind,status,payload FROM investigations WHERE dataset_id=?"
         args=[dataset_id]

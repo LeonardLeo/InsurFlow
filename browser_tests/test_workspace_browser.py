@@ -106,6 +106,21 @@ def test_workspaces(base_url):
             assert download.value.suggested_filename=="verification-history.json"
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(output/f"{name}-verification.png"),full_page=True)
+            page.locator('button[data-view="overview"]').click()
+            expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
+            page.get_by_role("button",name="Investigate address lookup").click()
+            expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
+            expect(page.locator("#reason")).to_have_value("address_lookup")
+            page.locator("#evidence-option").select_option("assisted_digital")
+            page.get_by_role("button",name="Build evidence dossier").click()
+            expect(page.locator("#evidence-result")).to_have_attribute("data-state","loaded",timeout=30000)
+            page.get_by_role("button",name="Record dossier",exact=True).click()
+            expect(page.locator(".evidence-panel [role=status]")).to_contain_text("dossier #",timeout=30000)
+            with page.expect_download() as download:
+                page.get_by_role("button",name="Export dossier JSON").click()
+            assert download.value.suggested_filename.startswith("insurflow-evidence-")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.screenshot(path=str(output/f"{name}-evidence.png"),full_page=True)
             assert not errors, errors
             page.close()
         browser.close()

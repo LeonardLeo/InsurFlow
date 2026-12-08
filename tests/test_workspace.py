@@ -145,3 +145,24 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as err:
                 self.read(path)
             self.assertEqual(err.exception.code,422)
+    def test_priorities_api(self):
+        r=self.read("/api/priorities")
+        d=self.read("/api/diagnosis")
+        self.assertEqual(r["failed_cases"],d["failed_cases"])
+        self.assertEqual(r["dataset_id"],self.read("/api/linked")["dataset_id"])
+    def test_dossier_preview_record_and_deduplicate(self):
+        before=self.read("/api/history?kind=decision")["entries"]
+        r=self.read("/api/evidence?reason=address_lookup&option=assisted_digital")
+        self.assertEqual(before,self.read("/api/history?kind=decision")["entries"])
+        args={"reason":"address_lookup","option":"assisted_digital"}
+        saved=self.post("/api/evidence",args)
+        second=self.post("/api/evidence",args)
+        self.assertEqual(r["evidence_id"],saved["evidence_id"])
+        self.assertEqual(saved["audit"]["id"],second["audit"]["id"])
+        self.assertTrue(second["audit"]["already_recorded"])
+        self.assertEqual(self.read("/api/history?kind=decision")["entries"][0]["result"],r)
+    def test_evidence_invalid(self):
+        for q in ("reason=unknown&option=digital_repair","reason=address_lookup&option=no_change","reason=address_lookup"):
+            with self.assertRaises(HTTPError) as err:
+                self.read("/api/evidence?"+q)
+            self.assertEqual(err.exception.code,422)

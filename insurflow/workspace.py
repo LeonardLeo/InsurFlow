@@ -25,6 +25,7 @@ from .ledger import report as ledger_report
 from .linked import generate_linked, service_summary, policy_detail
 from .verification import simulate_pilot
 from .audit import AuditStore, dataset_identity
+from .evidence import priorities, build_dossier, OPTIONS
 
 ASSETS = Path(__file__).with_name("web")
 
@@ -49,12 +50,16 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
     @lru_cache(maxsize=4)
     def verification(reason):
         return simulate_pilot(imported,records,reason,seed)
+    priority_report=priorities(imported,records)
+    @lru_cache(maxsize=12)
+    def evidence(reason,option):
+        return build_dossier(imported,records,reason,option,runs=30,seed=seed)
     audit=AuditStore(audit_db)
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             u=urlsplit(self.path)
             try:
-                if u.query or u.path not in ("/api/incident","/api/verification"):
+                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
                 origin=self.headers.get("Origin")
@@ -75,6 +80,11 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
                         raise ValueError("Invalid incident scenario")
                     kind="integration"
                     result=investigate(book,q["fault"])
+                elif u.path=="/api/evidence":
+                    if set(q)!={"reason","option"} or q["reason"] not in REASONS[:-1] or q["option"] not in OPTIONS:
+                        raise ValueError("Invalid evidence selection")
+                    kind="decision"
+                    result=evidence(q["reason"],q["option"])
                 else:
                     if set(q)!={"reason"} or q["reason"] not in REASONS[:-1]:
                         raise ValueError("Invalid verification reason")
@@ -98,7 +108,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
             self.wfile.write(payload)
         def do_GET(self):
             u=urlsplit(self.path)
-            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}
+            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8")}
             if u.path in assets:
                 filename,kind=assets[u.path]
                 self.send_payload(200,(ASSETS/filename).read_bytes(),kind)
@@ -106,6 +116,16 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
             status=200
             if u.path=="/api/overview":
                 payload=overview
+            elif u.path=="/api/priorities":
+                payload={**priority_report,"dataset_id":dataset_id}
+            elif u.path=="/api/evidence":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)!={"reason","option"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Choose one reason and one intervention")
+                    payload=evidence(q["reason"][0],q["option"][0])
+                except ValueError as exc:
+                    status,payload=422,{"error":str(exc)}
             elif u.path=="/api/diagnosis":
                 payload=diagnosis
             elif u.path=="/api/integration":
