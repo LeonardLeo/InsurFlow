@@ -15,8 +15,8 @@ from .model import Event
 from dataclasses import fields
 from .discovery import discover
 from .options import compare_options, illustrative_options
-from .integration import response as mock_response
-from .ingestion import ingest
+from .snapshot import MemorySource, HttpSource, import_snapshot
+from .monitoring import monitor
 from .incidents import investigate, FAULTS
 from .staffing import Demand, compare_staffing
 from .portfolio import joint_experiment
@@ -30,11 +30,12 @@ from .investment_evidence import build_investment_evidence, assess_supplied_pilo
 
 ASSETS = Path(__file__).with_name("web")
 
-def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
+def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None):
     if not 100 <= customers <= 10000:
         raise ValueError("customers must be 100..10000")
-    book=generate_book(customers,seed)
-    imported,manifest=ingest(lambda path:mock_response(book,path)[1])
+    adapter=source if source is not None else MemorySource(generate_book(customers,seed))
+    imported,manifest,snapshot=import_snapshot(adapter.get)
+    book=imported
     records=generate_linked(imported,customers,seed)
     dataset_id=dataset_identity(imported,records)
     linked=service_summary(imported,records)
@@ -52,6 +53,9 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
     def verification(reason):
         return simulate_pilot(imported,records,reason,seed)
     priority_report=priorities(imported,records)
+    @lru_cache(maxsize=32)
+    def monitoring(days,product,cohort,end):
+        return monitor(imported,records,days,product,cohort,end)
     @lru_cache(maxsize=12)
     def evidence(reason,option):
         return build_dossier(imported,records,reason,option,runs=30,seed=seed)
@@ -126,7 +130,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
             self.wfile.write(payload)
         def do_GET(self):
             u=urlsplit(self.path)
-            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8")}
+            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8")}
             if u.path in assets:
                 filename,kind=assets[u.path]
                 self.send_payload(200,(ASSETS/filename).read_bytes(),kind)
@@ -147,7 +151,15 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
             elif u.path=="/api/diagnosis":
                 payload=diagnosis
             elif u.path=="/api/integration":
-                payload={"manifest":manifest,"mode":"In-process mock contract","source":"synthetic"}
+                payload={"manifest":manifest,"mode":"Verified synthetic snapshot adapter","source":"synthetic","snapshot":snapshot}
+            elif u.path=="/api/monitoring":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)-{"days","product","cohort","end"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Invalid monitoring query")
+                    payload={**monitoring(int(q.get("days",["28"])[0]),q.get("product",["all"])[0],q.get("cohort",["all"])[0],q.get("end",[None])[0]),"dataset_id":dataset_id}
+                except (ValueError,OverflowError) as exc:
+                    status,payload=422,{"error":str(exc)}
             elif u.path=="/api/linked":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)
@@ -268,8 +280,10 @@ def main():
     p.add_argument("--seed",type=int,default=42)
     p.add_argument("--port",type=int,default=8090)
     p.add_argument("--audit-db",default="insurflow-history.sqlite3",help="Local SQLite investigation history")
+    p.add_argument("--source-port",type=int,help="Optional local synthetic snapshot API port")
     a=p.parse_args()
-    with make_server(a.customers,a.seed,a.port,a.audit_db) as server:
+    source=HttpSource(a.source_port) if a.source_port is not None else None
+    with make_server(a.customers,a.seed,a.port,a.audit_db,source=source) as server:
         print("InsurFlow workspace: http://127.0.0.1:"+str(server.server_port),flush=True)
         server.serve_forever()
 

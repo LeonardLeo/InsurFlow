@@ -32,10 +32,18 @@ def response(book, target):
                  "next_offset":offset+limit if offset+limit<len(rows) else None,"source":"synthetic"}
 
 def make_server(book, port=8080):
-    validate_book(book)
+    from .snapshot import MemorySource
+    from .ingestion import IngestionError
+    source=MemorySource(book)
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            code, payload=response(book,self.path)
+            try:
+                payload=source.get(self.path)
+                code=200
+            except IngestionError:
+                code,payload=response(book,self.path)
+                if code==200:
+                    code,payload=503,{"error":"snapshot_unavailable"}
             data=json.dumps(payload).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type","application/json")
