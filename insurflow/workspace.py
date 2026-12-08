@@ -17,6 +17,7 @@ from .options import compare_options, illustrative_options
 from .integration import response as mock_response
 from .ingestion import ingest
 from .incidents import investigate, FAULTS
+from .staffing import Demand, compare_staffing
 
 ASSETS = Path(__file__).with_name("web")
 
@@ -60,6 +61,16 @@ def make_server(customers=1000, seed=42, port=8090):
                 payload=diagnosis
             elif u.path=="/api/integration":
                 payload={"manifest":manifest,"mode":"In-process mock contract","source":"synthetic"}
+            elif u.path=="/api/staffing":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)-{"contacts","handle_minutes","patience_minutes","target_minutes","hourly_cost","agents"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Invalid staffing parameters")
+                    args={k:(int(v[0]) if k=="contacts" else float(v[0])) for k,v in q.items() if k!="agents"}
+                    agents=tuple(int(n) for n in q.get("agents",["8,10,12"])[0].split(","))
+                    payload=compare_staffing(Demand(**args),agents,runs=30,seed=seed)
+                except (ValueError,OverflowError) as exc:
+                    status,payload=422,{"error":str(exc)}
             elif u.path=="/api/incident":
                 q=parse_qs(u.query,keep_blank_values=True)
                 fault=q.get("fault",["healthy"])
