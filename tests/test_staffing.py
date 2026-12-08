@@ -1,5 +1,5 @@
 import unittest
-from insurflow.staffing import Demand, arrivals, simulate, compare_staffing
+from insurflow.staffing import Demand, arrivals, simulate, compare_staffing, arrival_minute
 
 class StaffingTests(unittest.TestCase):
     def test_contact_accounting(self):
@@ -41,3 +41,12 @@ class StaffingTests(unittest.TestCase):
         r=simulate([(0,10,1),(0,10,1)],2,d)
         self.assertEqual(r["service_level"],1)
         self.assertEqual(r["abandonment_rate"],0)
+    def test_peak_profiles(self):
+        uniform=Demand(profile="uniform")
+        peak=Demand(profile="morning_peak")
+        self.assertEqual(arrival_minute(.25,uniform),120)
+        self.assertAlmostEqual(arrival_minute(.45,peak),120)
+        self.assertLess(arrival_minute(.25,peak),120)
+        events=arrivals(Demand(contacts=4000,profile="morning_peak"),42)
+        self.assertTrue(all(0<=a<480 for a,_,_ in events))
+        self.assertGreater(sum(a<120 for a,_,_ in events),1600)
