@@ -56,3 +56,11 @@ python -m insurflow.ingestion --port 8080 --limit 100
 ```
 
 The report contains a reconciliation manifest and cross-department analytics. Import rejects inconsistent page totals, duplicate identifiers, missing records detectable from reported counts and invalid record relationships. Temporary HTTP failures receive bounded retries. The source is a local, read-only synthetic API, not a Guidewire endpoint. This does not verify completeness against an independent source or provide snapshot isolation for changing datasets. Do not expose the mock server to external networks or use real customer records.
+
+## Open the management workspace
+
+```sh
+python -m insurflow.workspace --customers 1000 --port 8090
+```
+
+Open http://127.0.0.1:8090 in your browser. The four views show business performance, recorded digital failures, intervention comparisons and reconciliation. The business overview and servicing analysis use separate fictional samples. Integration uses the mock API contract in process; the separate ingestion command demonstrates HTTP transport. The workspace is a local research prototype without user authentication. Do not expose it to external networks or use real customer information.
