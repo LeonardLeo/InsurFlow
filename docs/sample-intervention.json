@@ -1,0 +1,124 @@
+{
+  "assumptions": {
+    "reach": 0.4,
+    "success": 0.7,
+    "extra_failure_risk": 0.03,
+    "support_reach": 0.2,
+    "review_minutes": 2,
+    "hourly_cost": 20,
+    "investment": 15000,
+    "monthly_cost": 500,
+    "monthly_cases": 10000
+  },
+  "runs": 100,
+  "seed": 42,
+  "results": {
+    "all": {
+      "cases": {
+        "mean": 10000,
+        "p05": 10000,
+        "p95": 10000
+      },
+      "avoided_contacts": {
+        "mean": 265.63,
+        "p05": 237,
+        "p95": 289
+      },
+      "hours_released": {
+        "mean": 98.25416666666666,
+        "p05": 86.93333333333334,
+        "p95": 110.78333333333333
+      },
+      "baseline_resolution": {
+        "mean": 0.9498,
+        "p05": 0.9498,
+        "p95": 0.9498
+      },
+      "scenario_resolution": {
+        "mean": 0.949047,
+        "p05": 0.9485,
+        "p95": 0.9495
+      },
+      "resolution_change_pp": {
+        "mean": -0.0753,
+        "p05": -0.13,
+        "p95": -0.03
+      },
+      "annual_capacity_value": {
+        "mean": 23581.0,
+        "p05": 20864.0,
+        "p95": 26588.0
+      },
+      "first_year_capacity_less_costs": {
+        "mean": 2581.0,
+        "p05": -136.0,
+        "p95": 5588.0
+      }
+    },
+    "support": {
+      "cases": {
+        "mean": 1534,
+        "p05": 1534,
+        "p95": 1534
+      },
+      "avoided_contacts": {
+        "mean": 46.36,
+        "p05": 37,
+        "p95": 57
+      },
+      "hours_released": {
+        "mean": 17.498,
+        "p05": 13.75,
+        "p95": 22.433333333333334
+      },
+      "baseline_resolution": {
+        "mean": 0.9485006518904824,
+        "p05": 0.9485006518904824,
+        "p95": 0.9485006518904824
+      },
+      "scenario_resolution": {
+        "mean": 0.9477640156453716,
+        "p05": 0.9465449804432855,
+        "p95": 0.9485006518904824
+      },
+      "resolution_change_pp": {
+        "mean": -0.07366362451108215,
+        "p05": -0.19556714471968709,
+        "p95": 0.0
+      }
+    },
+    "other": {
+      "cases": {
+        "mean": 8466,
+        "p05": 8466,
+        "p95": 8466
+      },
+      "avoided_contacts": {
+        "mean": 219.27,
+        "p05": 196,
+        "p95": 240
+      },
+      "hours_released": {
+        "mean": 80.75616666666667,
+        "p05": 71.88333333333334,
+        "p95": 89.85
+      },
+      "baseline_resolution": {
+        "mean": 0.9500354358610914,
+        "p05": 0.9500354358610914,
+        "p95": 0.9500354358610914
+      },
+      "scenario_resolution": {
+        "mean": 0.9492794708244744,
+        "p05": 0.9486180014174345,
+        "p95": 0.9496810772501771
+      },
+      "resolution_change_pp": {
+        "mean": -0.07559650366170564,
+        "p05": -0.14174344436569808,
+        "p95": -0.03543586109142452
+      }
+    }
+  },
+  "limitations": "Conditional simulation on fixed synthetic cases. Ranges reflect random intervention outcomes only, not real-world uncertainty. Capacity is not cash savings."
+}

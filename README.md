@@ -1,2 +1,31 @@
-# InsurFlow
-InsurFlow
+# InsurFlow (working name)
+
+Policy servicing decisions can affect both operating costs and the quality of customer support. InsurFlow explores how an insurer could compare those effects before changing a workflow.
+
+This initial research foundation generates fictional policy servicing events and calculates baseline measures across synthetic support cohorts. It is not a Hastings product, a Guidewire integration, or a compliance assessment.
+
+## Run
+
+Python 3.10+; no external packages required.
+
+```sh
+python -m insurflow --cases 10000 --seed 42 --events events.jsonl
+python -m unittest discover -s tests -v
+```
+
+The generated event log contains no personal information. Probabilities and durations are invented, not estimates of any insurer's operations. Resolution rate is measured over the generated case population; elapsed time excludes unresolved cases. Digital fallback uses digital starts as its denominator. Handling time is a synthetic workload proxy, not payroll or realised savings.
+
+See [research and product scope](docs/research.md) for the proposed next stages.
+
+## Compare an intervention
+
+```sh
+python -m insurflow.compare --cases 10000 --runs 100 --seed 42
+python -m insurflow.compare --reach 0.6 --support-reach 0.1 --success 0.8
+```
+
+The experiment compares the same fictional cases before and after an attempted digital recovery. Successful recovery removes recorded contact handling time. Every attempt incurs review work, including unsuccessful attempts. An assumed additional failure probability can reduce resolution rates. Results are split by support cohort.
+
+The default experiment assumes 10,000 monthly cases, £20 per staff hour, £15,000 initial investment and £500 monthly operating costs. Reach is 40% for other customers and 20% for those requiring additional support. Success probability is 70%, additional resolution failure risk is 3% among successful diversions of previously resolved cases, and review takes two minutes per attempt.
+
+The reported ranges describe conditional random variation across simulations, not confidence intervals for real-world effects. This model does not simulate queues, waiting times, staffing, causality or actual cash savings. It is not a basis for a live operational decision. See `docs/sample-intervention.json` for a reproducible example.

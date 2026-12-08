@@ -1,0 +1,29 @@
+{
+  "all": {
+    "cases": 10000,
+    "resolved": 9498,
+    "resolution_rate": 0.9498,
+    "digital_starts": 5074,
+    "digital_fallback_rate": 0.21757981868348444,
+    "mean_elapsed_minutes_resolved": 95.24742050958096,
+    "handling_minutes": 203901
+  },
+  "support_required": {
+    "cases": 1534,
+    "resolved": 1455,
+    "resolution_rate": 0.9485006518904824,
+    "digital_starts": 785,
+    "digital_fallback_rate": 0.4089171974522293,
+    "mean_elapsed_minutes_resolved": 104.22817869415807,
+    "handling_minutes": 35529
+  },
+  "other": {
+    "cases": 8466,
+    "resolved": 8043,
+    "resolution_rate": 0.9500354358610914,
+    "digital_starts": 4289,
+    "digital_fallback_rate": 0.18256003730473302,
+    "mean_elapsed_minutes_resolved": 93.62277757055826,
+    "handling_minutes": 168372
+  }
+}
