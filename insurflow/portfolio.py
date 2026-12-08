@@ -1,5 +1,5 @@
 """Joint decision experiment: digital diversion and staffing on a shared demand baseline."""
-from dataclasses import fields
+from dataclasses import fields, asdict
 from statistics import mean
 import math
 import random
@@ -39,6 +39,8 @@ def joint_experiment(records, reason, demand=Demand(), current_agents=10,
         raise ValueError("No eligible servicing contacts")
     rows=prepare(events,eligible)
     config=intervention or illustrative_options()["digital_repair"]
+    if config.investment>10_000_000 or config.monthly_cost>1_000_000 or config.review_minutes>120:
+        raise ValueError("Intervention cost or review time exceeds prototype limits")
     configs=[("current",current_agents,False),("staffing_only",alternative_agents,False),
              ("digital_only",current_agents,True),("combined",alternative_agents,True)]
     samples={name:[] for name,_,_ in configs}
@@ -81,8 +83,10 @@ def joint_experiment(records, reason, demand=Demand(), current_agents=10,
         options.append({"option":name,"agents":agents,"digital":digital,"metrics":metrics,"outcome_screen":screen})
     return {"reason":reason,"servicing_contacts_in_sample":len(contact_cases),"eligible_cases":len(eligible),
             "servicing_share":servicing_share,"annual_shifts":shifts,"runs":runs,"options":options,
+            "demand":asdict(demand),"intervention":asdict(config),
             "limitations":["Separate fictional servicing and queue populations; the declared servicing share links them through an assumed transfer rate.",
                            "One contact per represented case; repeat calls are not modelled.",
                            "Review work is costed separately; released capacity is not added as cash savings.",
                            "Annual costs extrapolate one representative shift; not a staffing forecast.",
+                           "Resolution effects refer to the servicing sample, not all queue customers.",
                            "Outcome screen is an illustrative 0.1 percentage-point tolerance, not regulatory approval."]}
