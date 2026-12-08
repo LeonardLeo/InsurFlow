@@ -10,6 +10,9 @@ from urllib.parse import urlsplit, parse_qs
 from .lifecycle import generate_book
 from .business import analyse_book
 from .diagnosis import synthetic_records, diagnose, REASONS
+from .model import Event
+from dataclasses import fields
+from .discovery import discover
 from .options import compare_options, illustrative_options
 from .integration import response as mock_response
 from .ingestion import ingest
@@ -24,6 +27,7 @@ def make_server(customers=1000, seed=42, port=8090):
     imported,manifest=ingest(lambda path:mock_response(book,path)[1])
     overview=analyse_book(imported)
     diagnosis=diagnose(records)
+    diagnosis['journeys']=discover(Event(**{f.name:r[f.name] for f in fields(Event)}) for r in records)
     @lru_cache(maxsize=4)
     def decisions(reason, custom=()):
         options=illustrative_options()
