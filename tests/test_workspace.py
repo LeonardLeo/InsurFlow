@@ -62,3 +62,12 @@ class WorkspaceTests(unittest.TestCase):
         a=self.read("/api/decisions?reason=payment")
         b=self.read("/api/decisions?reason=payment&success=0.5")
         self.assertEqual(a["options"],b["options"][:-1])
+    def test_incident_api(self):
+        r=self.read("/api/incident?fault=duplicate")
+        self.assertEqual(r["status"],"blocked")
+        self.assertFalse(r["analytics_released"])
+        self.assertTrue(self.read("/api/incident?fault=healthy")["analytics_released"])
+    def test_incident_invalid(self):
+        with self.assertRaises(HTTPError) as err:
+            self.read("/api/incident?fault=invalid")
+        self.assertEqual(err.exception.code,400)
