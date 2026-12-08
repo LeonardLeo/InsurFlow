@@ -26,10 +26,13 @@ def test_workspaces(base_url):
             errors=[]
             page.on("pageerror",lambda error:errors.append(str(error)))
             page.goto(base_url)
+            if name=="mobile":
+                assert page.locator("nav").bounding_box()["height"] <= 80
             for view in ("overview","diagnosis","decisions","integration"):
                 page.locator('button[data-view="'+view+'"]').click()
                 expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
                 expect(page.locator(".visual svg").first).to_be_visible()
+                assert page.locator(".plot-mark").evaluate_all("(els)=>els.every(e=>e.getBoundingClientRect().width<=e.parentElement.clientWidth+1)")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.screenshot(path=str(output/f"{name}-{view}.png"),full_page=True)
                 if view=="decisions":
@@ -84,6 +87,7 @@ def test_workspaces(base_url):
             page.locator('button[data-view="ledger"]').click()
             expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
             expect(page.get_by_role("heading",name="Invoice preview (first 30)")).to_be_visible()
+            assert page.locator(".metric strong").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1)")
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(output/f"{name}-billing.png"),full_page=True)
             page.locator('button[data-view="linked"]').click()
