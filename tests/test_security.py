@@ -1,0 +1,226 @@
+import json
+import os
+import sqlite3
+import tempfile
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.request import Request,urlopen
+from urllib.error import HTTPError
+from insurflow.security import Access,new_user,create_config,permits
+from insurflow.sealed_audit import SealedAudit,AuditIntegrityError
+from insurflow.audit import AuditStore
+from insurflow.workspace import make_server
+from test_investment_evidence import example_plan
+
+# Deliberately fictional test credentials; not installed in the application.
+PASSWORD="synthetic-test-only-42"
+KEY=b"k"*32
+DATASET="a"*64
+
+def config():
+    return {"schema":1,"audit_key":KEY.hex(),"users":{role:new_user(role,PASSWORD,role) for role in ("analyst","reviewer","viewer")}}
+
+class AccessTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.config=config()
+    def test_salts_and_password_storage(self):
+        u=new_user("analyst",PASSWORD,"analyst")
+        v=new_user("analyst",PASSWORD,"analyst")
+        self.assertNotEqual(u["salt"],v["salt"])
+        self.assertNotEqual(u["hash"],v["hash"])
+        self.assertNotIn(PASSWORD,json.dumps(u))
+    def test_invalid_accounts(self):
+        for name,password,role in (("x",PASSWORD,"analyst"),("analyst","short","analyst"),("analyst",PASSWORD,"admin")):
+            with self.assertRaises(ValueError):new_user(name,password,role)
+    def test_session_expiry_and_revocation(self):
+        clock=[100.]
+        a=Access(self.config,clock=lambda:clock[0],ttl=60)
+        token=a.login("analyst",PASSWORD)
+        self.assertEqual(a.identify(token),{"username":"analyst","role":"analyst"})
+        self.assertNotIn(token,a.sessions)
+        clock[0]=160
+        self.assertIsNone(a.identify(token))
+        token=a.login("analyst",PASSWORD)
+        a.logout(token)
+        self.assertIsNone(a.identify(token))
+    def test_invalid_credentials_and_rate_limit(self):
+        clock=[0.]
+        a=Access(self.config,clock=lambda:clock[0])
+        for _ in range(10):self.assertIsNone(a.login("unknown","wrong"))
+        self.assertIsNone(a.login("analyst",PASSWORD))
+        clock[0]=61
+        self.assertIsNotNone(a.login("analyst",PASSWORD))
+    def test_permissions(self):
+        self.assertTrue(permits("viewer","read"))
+        self.assertFalse(permits("viewer","model"))
+        self.assertFalse(permits("viewer","record"))
+        self.assertTrue(permits("analyst","record"))
+        self.assertFalse(permits("analyst","review"))
+        self.assertTrue(permits("reviewer","model"))
+        self.assertTrue(permits("reviewer","review"))
+        self.assertFalse(permits("reviewer","record"))
+        self.assertFalse(permits("admin","read"))
+    def test_config_exclusive_and_permissions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"access.json"
+            create_config(path,self.config["users"])
+            self.assertIsNotNone(Access.from_file(path).login("viewer",PASSWORD))
+            with self.assertRaises(FileExistsError):create_config(path,self.config["users"])
+            if os.name!="nt":
+                path.chmod(0o644)
+                with self.assertRaises(ValueError):Access.from_file(path)
+
+class SealTests(unittest.TestCase):
+    def record(self,s,index=1,actor="analyst"):
+        return s.record(DATASET,"decision",{"status":"review","index":index},actor=actor,role="analyst")
+    def test_persistence_and_dedup_attribution(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"secure.sqlite3"
+            s=SealedAudit(path,KEY)
+            a=self.record(s)
+            b=self.record(s,actor="second")
+            self.assertTrue(b["already_recorded"])
+            self.assertEqual(a["id"],b["id"])
+            self.assertEqual(b["actor"],"analyst")
+            self.assertEqual(s.verify()["entries"],1)
+            s.close()
+            s=SealedAudit(path,KEY)
+            self.assertEqual(s.history(DATASET)[0]["mac"],a["mac"])
+            self.assertEqual(s.author(DATASET,"decision",a["id"]),"analyst")
+            s.close()
+            with self.assertRaises(AuditIntegrityError):SealedAudit(path,b"z"*32)
+            with self.assertRaises(ValueError):AuditStore(path)
+    def test_payload_author_and_interior_tampering(self):
+        for sql in ("UPDATE investigations SET payload='{}' WHERE id=1",
+                    "UPDATE evidence_seals SET actor='other' WHERE entry_id=1",
+                    "DELETE FROM investigations WHERE id=1",
+                    "DELETE FROM evidence_seals WHERE entry_id=1"):
+            with self.subTest(sql=sql):
+                s=SealedAudit(":memory:",KEY)
+                try:
+                    self.record(s);self.record(s,2)
+                    with s.db:s.db.execute(sql)
+                    with self.assertRaises(AuditIntegrityError):s.history(DATASET)
+                    with self.assertRaises(AuditIntegrityError):self.record(s,3)
+                finally:s.close()
+    def test_checkpoint_detects_suffix_deletion(self):
+        s=SealedAudit(":memory:",KEY)
+        try:
+            self.record(s)
+            first=s.verify()
+            self.record(s,2)
+            second=s.verify()
+            self.assertEqual(s.verify_checkpoint(first["entries"],first["head_mac"])["status"],"checkpoint_matched")
+            with s.db:
+                s.db.execute("DELETE FROM investigations WHERE id=2")
+                s.db.execute("DELETE FROM evidence_seals WHERE entry_id=2")
+            self.assertEqual(s.verify()["entries"],1)
+            self.assertEqual(s.verify_checkpoint(second["entries"],second["head_mac"])["status"],"checkpoint_mismatch")
+        finally:s.close()
+    def test_unsealed_history_rejected_without_migration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"legacy.sqlite3"
+            s=AuditStore(path)
+            s.record(DATASET,"decision",{"status":"review"})
+            s.close()
+            if os.name!="nt":path.chmod(0o600)
+            with self.assertRaises(AuditIntegrityError):SealedAudit(path,KEY)
+            s=AuditStore(path)
+            self.assertEqual(len(s.history(DATASET)),1)
+            s.close()
+    def test_concurrent_writers(self):
+        s=SealedAudit(":memory:",KEY)
+        try:
+            with ThreadPoolExecutor(max_workers=5) as pool:
+                rows=list(pool.map(lambda i:self.record(s,i),range(20)))
+            self.assertEqual(len({r["id"] for r in rows}),20)
+            self.assertEqual(s.verify()["entries"],20)
+        finally:s.close()
+    def test_role_enforced_in_store(self):
+        s=SealedAudit(":memory:",KEY)
+        try:
+            with self.assertRaises(ValueError):s.record(DATASET,"decision",{"status":"review"},actor="reviewer",role="reviewer")
+            with self.assertRaises(ValueError):s.record(DATASET,"review",{"status":"needs_work"},actor="analyst",role="analyst")
+            with self.assertRaises(ValueError):s.record(DATASET,"decision",{"status":"review"})
+        finally:s.close()
+
+class SecureWorkspaceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.access=Access(config())
+        cls.server=make_server(customers=1000,port=0,access=cls.access)
+        cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True)
+        cls.thread.start()
+        cls.base="http://127.0.0.1:"+str(cls.server.server_port)
+        cls.tokens={r:cls.access.login(r,PASSWORD) for r in ("analyst","viewer","reviewer")}
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown();cls.thread.join();cls.server.server_close()
+    def request(self,path,body=None,role=None,expected=200,origin=True,host=None,token=None):
+        headers={}
+        if role or token:headers["Cookie"]="insurflow_session="+(token or self.tokens[role])
+        if body is not None:
+            headers["Content-Type"]="application/json"
+            if origin:headers["Origin"]=self.base if origin is True else origin
+        if host:headers["Host"]=host
+        req=Request(self.base+path,data=None if body is None else json.dumps(body).encode(),headers=headers)
+        try:
+            with urlopen(req,timeout=30) as r:
+                self.assertEqual(r.status,expected)
+                return json.load(r),r.headers
+        except HTTPError as e:
+            self.assertEqual(e.code,expected)
+            return json.load(e),e.headers
+    def test_unauthenticated_and_bad_host(self):
+        for route in ("/api/overview","/api/history","/api/audit-integrity","/api/ledger"):
+            self.request(route,expected=401)
+        self.request("/api/incident",{"fault":"healthy"},expected=401)
+        self.request("/api/overview",role="viewer",host="untrusted.example",expected=403)
+    def test_cookie_login_and_logout(self):
+        _,headers=self.request("/api/login",{"username":"viewer","password":PASSWORD})
+        cookie=headers["Set-Cookie"]
+        self.assertIn("HttpOnly",cookie)
+        self.assertIn("SameSite=Strict",cookie)
+        token=cookie.split(";",1)[0].split("=",1)[1]
+        self.request("/api/overview",token=token)
+        self.request("/api/logout",{},token=token)
+        self.request("/api/overview",token=token,expected=401)
+    def test_origin_protection(self):
+        for origin in (False,"https://untrusted.example"):
+            self.request("/api/incident",{"fault":"healthy"},role="analyst",expected=403,origin=origin)
+    def test_roles_and_attribution(self):
+        self.request("/api/overview",role="viewer")
+        for role in ("viewer","reviewer"):
+            self.request("/api/incident",{"fault":"healthy"},role=role,expected=403)
+        self.request("/api/stress-search",{},role="viewer",expected=403)
+        r,_=self.request("/api/incident",{"fault":"healthy"},role="analyst",expected=201)
+        self.assertEqual(r["audit"]["actor"],"analyst")
+        self.assertEqual(r["audit"]["role"],"analyst")
+        self.assertEqual(len(r["audit"]["mac"]),64)
+        history,_=self.request("/api/history?kind=integration",role="viewer")
+        self.assertEqual(history["entries"][0]["actor"],"analyst")
+    def test_review_and_non_override(self):
+        plan=example_plan()
+        plan["demand"]["contacts"]=20
+        plan["gates"]["max_annual_cost_change"]=-10000000
+        preview,_=self.request("/api/investment-evidence",{"plan":plan},role="analyst")
+        self.request("/api/investment-evidence",{"plan":plan,"evidence_id":preview["evidence_id"]},role="reviewer",expected=403)
+        saved,_=self.request("/api/investment-evidence",{"plan":plan,"evidence_id":preview["evidence_id"]},role="analyst",expected=201)
+        body={"investment_id":saved["audit"]["id"],"pilot_id":None,"verdict":"candidate_for_further_review","note":"Synthetic review only."}
+        self.request("/api/review",body,role="reviewer",expected=422)
+        body["verdict"]="needs_work"
+        self.request("/api/review",body,role="analyst",expected=403)
+        self.request("/api/review",body,role="viewer",expected=403)
+        reviewed,_=self.request("/api/review",body,role="reviewer",expected=201)
+        self.assertEqual(reviewed["audit"]["actor"],"reviewer")
+        self.assertEqual(reviewed["investment_evidence_id"],preview["evidence_id"])
+        self.assertEqual(reviewed["status"],"needs_work")
+    def test_checkpoint_api(self):
+        r,_=self.request("/api/audit-integrity",role="viewer")
+        self.assertEqual(r["status"],"verified")
+        c,_=self.request("/api/audit-checkpoint?entries="+str(r["entries"])+"&head_mac="+r["head_mac"],role="viewer")
+        self.assertEqual(c["status"],"checkpoint_matched")
+        self.request("/api/audit-checkpoint?entries=-1&head_mac="+r["head_mac"],role="viewer",expected=422)

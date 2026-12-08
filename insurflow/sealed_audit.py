@@ -32,6 +32,8 @@ class SealedAudit(AuditStore):
                 raise ValueError("Secure database must be owner-only (chmod 600)")
         super().__init__(path,sealed=True)
         try:
+            if not self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='evidence_seals'").fetchone() and self.db.execute("SELECT 1 FROM investigations LIMIT 1").fetchone():
+                raise AuditIntegrityError("Legacy history is unsealed; use a new secure database")
             with self.db:
                 self.db.execute("CREATE TABLE IF NOT EXISTS evidence_seals (entry_id INTEGER PRIMARY KEY, actor TEXT NOT NULL, role TEXT NOT NULL, previous_mac TEXT NOT NULL, mac TEXT NOT NULL)")
             self.verify()
