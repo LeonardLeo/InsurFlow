@@ -18,6 +18,8 @@ from .options import compare_options, illustrative_options
 from .snapshot import MemorySource, HttpSource, import_snapshot
 from .monitoring import monitor
 from .executive import render_brief
+from .amendments import portfolio_projection, state_on, version_contract, baseline
+from .optimisation import search
 from .incidents import investigate, FAULTS
 from .staffing import Demand, compare_staffing
 from .portfolio import joint_experiment
@@ -41,6 +43,9 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
     dataset_id=dataset_identity(imported,records)
     linked=service_summary(imported,records)
     overview=analyse_book(imported)
+    contracts=portfolio_projection(imported)
+    contract_index={r['policy_id']:r for r in contracts['reports']}
+    policy_index={p['id']:p for p in imported['policies']}
     diagnosis=diagnose(records)
     diagnosis['journeys']=discover(Event(**{f.name:r[f.name] for f in fields(Event)}) for r in records)
     @lru_cache(maxsize=4)
@@ -65,7 +70,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
         def do_POST(self):
             u=urlsplit(self.path)
             try:
-                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations"):
+                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
                 origin=self.headers.get("Origin")
@@ -81,6 +86,19 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 q=json.loads(self.rfile.read(size))
                 if not isinstance(q,dict):
                     raise ValueError("Expected JSON object")
+                if u.path=="/api/stress-search":
+                    if set(q)!={"plan","agents","stress"}:
+                        raise ValueError("Invalid search request")
+                    result=search(records,q["plan"],q["agents"],runs=20,seed=seed,stress=q["stress"])
+                    return self.send_payload(200,json.dumps({**result,"dataset_id":dataset_id},allow_nan=False).encode(),"application/json")
+                if u.path=="/api/contract-preview":
+                    if set(q)!={"policy_id","amendments"} or not isinstance(q["amendments"],list) or len(q["amendments"])>12:
+                        raise ValueError("Invalid contract preview")
+                    p=policy_index.get(q["policy_id"])
+                    if not p:
+                        raise ValueError("Unknown policy")
+                    result=version_contract(p,baseline(p),q["amendments"])
+                    return self.send_payload(200,json.dumps(result,allow_nan=False).encode(),"application/json")
                 if u.path in ("/api/investment-evidence","/api/pilot-observations"):
                     required={"plan"} if u.path=="/api/investment-evidence" else {"investment_id","csv"}
                     if set(q) not in (required,required|{"evidence_id"}):
@@ -131,7 +149,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
             self.wfile.write(payload)
         def do_GET(self):
             u=urlsplit(self.path)
-            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8")}
+            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8"),"/contract-search.js":("contract-search.js","text/javascript; charset=utf-8")}
             if u.path in assets:
                 filename,kind=assets[u.path]
                 self.send_payload(200,(ASSETS/filename).read_bytes(),kind)
@@ -215,6 +233,25 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     status,payload=422,{"error":"Invalid verification reason"}
                 else:
                     payload=verification(reason[0])
+            elif u.path=="/api/contracts":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)-{"policy_id","date"} or any(len(v)!=1 for v in q.values()) or ("date" in q and "policy_id" not in q):
+                        raise ValueError("Invalid contract query")
+                    if "policy_id" in q:
+                        r=contract_index.get(q["policy_id"][0])
+                        if r is None:
+                            raise ValueError("Unknown policy")
+                        payload={**r,"policy":policy_index[r["policy_id"]]}
+                        if "date" in q:
+                            payload["state_on_date"]=state_on(r,q["date"][0])
+                    else:
+                        ordered=sorted(contracts["reports"],key=lambda r:(not bool(r["adjustments"]),-abs(r["net_adjustment_pence"]),r["policy_id"]))
+                        payload={"totals":contracts["totals"],"limitations":contracts["limitations"],
+                                 "preview":[{"policy_id":r["policy_id"],"versions":len(r["versions"]),
+                                    "adjustments":len(r["adjustments"]),"net_adjustment_pence":r["net_adjustment_pence"]} for r in ordered[:30]]}
+                except (ValueError,TypeError) as exc:
+                    status,payload=422,{"error":str(exc)}
             elif u.path=="/api/ledger":
                 report=ledger_report(imported)
                 payload={"totals":report["totals"],"limitations":report["limitations"],
