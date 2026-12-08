@@ -40,3 +40,19 @@ python -m insurflow.options --reason address_lookup
 ```
 
 The comparison report includes a no-change control, financial capacity estimates and customer outcome screens. See [discovery](docs/discovery.md) and [option comparison](docs/options.md) for interpretation and limitations.
+
+## Import a synthetic insurance book
+
+Start the local insurance API in one terminal:
+
+```sh
+python -m insurflow.integration --customers 10000 --port 8080
+```
+
+In another terminal:
+
+```sh
+python -m insurflow.ingestion --port 8080 --limit 100
+```
+
+The report contains a reconciliation manifest and cross-department analytics. Import rejects inconsistent page totals, duplicate identifiers, missing records detectable from reported counts and invalid record relationships. Temporary HTTP failures receive bounded retries. The source is a local, read-only synthetic API, not a Guidewire endpoint. This does not verify completeness against an independent source or provide snapshot isolation for changing datasets. Do not expose the mock server to external networks or use real customer records.
