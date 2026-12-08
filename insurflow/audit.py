@@ -1,0 +1,53 @@
+"""Local append-only application history, not a tamper-proof security audit."""
+from datetime import datetime, timezone
+import hashlib
+import json
+import sqlite3
+import threading
+
+def dataset_identity(book, records):
+    h=hashlib.sha256()
+    for value in (book,records):
+        h.update(json.dumps(value,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+        h.update(b"\n")
+    return h.hexdigest()
+
+class AuditStore:
+    def __init__(self,path=":memory:"):
+        self.lock=threading.RLock()
+        self.db=sqlite3.connect(str(path),timeout=5,check_same_thread=False)
+        with self.db:
+            self.db.execute("""CREATE TABLE IF NOT EXISTS investigations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, recorded_at TEXT NOT NULL,
+                dataset_id TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,
+                payload TEXT NOT NULL)""")
+            self.db.execute("CREATE INDEX IF NOT EXISTS history_scope ON investigations(dataset_id,kind,id)")
+    def record(self,dataset_id,kind,result):
+        if kind not in ("integration","verification"):
+            raise ValueError("Unknown investigation kind")
+        if not isinstance(dataset_id,str) or len(dataset_id)!=64:
+            raise ValueError("Invalid dataset fingerprint")
+        payload=json.dumps(result,sort_keys=True,separators=(",",":"),allow_nan=False)
+        if len(payload)>500000:
+            raise ValueError("Investigation exceeds storage limit")
+        now=datetime.now(timezone.utc).isoformat()
+        with self.lock,self.db:
+            cur=self.db.execute("INSERT INTO investigations(recorded_at,dataset_id,kind,status,payload) VALUES(?,?,?,?,?)",
+                                (now,dataset_id,kind,result["status"],payload))
+            return {"id":cur.lastrowid,"recorded_at":now,"dataset_id":dataset_id,"kind":kind,"status":result["status"]}
+    def history(self,dataset_id,kind=None,limit=20):
+        if kind not in (None,"integration","verification") or type(limit) is not int or not 1<=limit<=100:
+            raise ValueError("Invalid history query")
+        query="SELECT id,recorded_at,dataset_id,kind,status,payload FROM investigations WHERE dataset_id=?"
+        args=[dataset_id]
+        if kind:
+            query+=" AND kind=?"
+            args.append(kind)
+        query+=" ORDER BY id DESC LIMIT ?"
+        args.append(limit)
+        with self.lock:
+            rows=self.db.execute(query,args).fetchall()
+        return [{"id":r[0],"recorded_at":r[1],"dataset_id":r[2],"kind":r[3],"status":r[4],"result":json.loads(r[5])} for r in rows]
+    def close(self):
+        with self.lock:
+            self.db.close()
