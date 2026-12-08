@@ -23,8 +23,8 @@ def generate_linked(book, n=1000, seed=42):
         support=customers[p["customer_id"]]["support_required"]
         start,end=(date.fromisoformat(p[k]) for k in ("start","end"))
         # Reserve one full day for the generated activity sequence.
-        day=start+timedelta(days=rng.randrange(min(90,(end-start).days-1)))
-        t=datetime.combine(day,time.min,tzinfo=timezone.utc)+timedelta(minutes=rng.randrange(1440))
+        day=start+timedelta(days=rng.randrange(max(1,min(90,(end-start).days-1))))
+        t=datetime.combine(day,time.min,tzinfo=timezone.utc)+timedelta(minutes=rng.randrange(1440 if (end-start).days>1 else 600))
         case=f"LC{i:07d}"
         channel=rng.choice(("web","phone"))
         activities=[("request_received",0,channel,None)]
@@ -61,15 +61,21 @@ def validate_linked(book,records):
         if customers[r["customer_id"]]["support_required"]!=r["support_required"]:
             raise ValueError("Servicing support cohort mismatch")
         t=datetime.fromisoformat(r["timestamp"])
-        if t.tzinfo is None or not p["start"]<=str(t.astimezone(timezone.utc).date())<p["end"]:
+        if t.tzinfo is None or t.utcoffset()!=timedelta(0) or not p["start"]<=str(t.date())<p["end"]:
             raise ValueError("Servicing event outside term")
         if type(r["duration_minutes"]) is not int or r["duration_minutes"]<0:
             raise ValueError("Invalid duration")
+        if r["activity"] not in ("request_received","digital_incomplete","contact_received","review","exception","resolved") or r["channel"] not in ("web","phone","backoffice","system"):
+            raise ValueError("Unknown servicing activity or channel")
+        if t+timedelta(minutes=r["duration_minutes"])>datetime.combine(date.fromisoformat(p["end"]),time.min,tzinfo=timezone.utc):
+            raise ValueError("Activity exceeds policy end")
         if (r["activity"]=="digital_incomplete") != (r["failure_reason"] in REASONS):
             raise ValueError("Invalid failure reason")
         cases[r["case_id"]].append(r)
     for events in cases.values():
-        events.sort(key=lambda r:(r["timestamp"],r["event_id"]))
+        events.sort(key=lambda r:(datetime.fromisoformat(r["timestamp"]),r["event_id"]))
+        if any(datetime.fromisoformat(a["timestamp"])+timedelta(minutes=a["duration_minutes"])>datetime.fromisoformat(b["timestamp"]) for a,b in zip(events,events[1:])):
+            raise ValueError("Overlapping service activities")
         if len({r["policy_id"] for r in events})!=1 or events[0]["activity"]!="request_received" or sum(r["activity"]=="request_received" for r in events)!=1:
             raise ValueError("Invalid servicing case")
         failures=[r for r in events if r["activity"]=="digital_incomplete"]
@@ -120,3 +126,42 @@ def service_summary(book,records,product="all"):
             "limitations":["Fictional service cases share actual synthetic customer and policy keys.",
                            "Service contacts are distinct from the source billing contact records; do not sum them as unique customer contacts.",
                            "Monthly data describes case start dates, not an intervention time series."]}
+
+def policy_detail(book,records,policy_id):
+    policies={p["id"]:p for p in book["policies"]}
+    if policy_id not in policies:
+        raise ValueError("Unknown policy")
+    p=policies[policy_id]
+    customer=next(c for c in book["customers"] if c["id"]==p["customer_id"])
+    cases=validate_linked(book,[r for r in records if r["policy_id"]==policy_id])
+    timeline=[{"date":p["start"],"area":"policy","event":"cover_started","reference":policy_id},
+              {"date":p["end"],"area":"policy","event":p["status"],"reference":policy_id}]
+    for table,field in (("payments","date"),("adjustments","date"),("contacts","date"),("claims","incident_date"),("renewals","offer_date")):
+        for r in book[table]:
+            if r["policy_id"]!=policy_id:
+                continue
+            description=r.get("status",r.get("outcome",r.get("reason",table)))
+            timeline.append({"date":r[field],"area":table,"event":description,"reference":r["id"]})
+    service=[]
+    for case,events in sorted(cases.items(),key=lambda x:x[1][0]["timestamp"]):
+        first=events[0]
+        reason=next((r["failure_reason"] for r in events if r["activity"]=="digital_incomplete"),None)
+        service.append({"case_id":case,"started_at":first["timestamp"],"channel":first["channel"],
+                        "resolved":events[-1]["activity"]=="resolved","failure_reason":reason,
+                        "activities":[{"activity":r["activity"],"channel":r["channel"],"timestamp":r["timestamp"],
+                                       "duration_minutes":r["duration_minutes"]} for r in events]})
+        timeline.append({"date":first["timestamp"][:10],"area":"servicing","event":"case_started","reference":case})
+    # Source adjustments contain no old/new cover values; version markers reflect
+    # completed adjustments, not reconstructed contractual cover.
+    changes=defaultdict(list)
+    for r in book["adjustments"]:
+        if r["policy_id"]==policy_id and r["status"]=="completed":
+            changes[r["date"]].append(r["id"])
+    dates=sorted({p["start"],*changes})
+    versions=[{"version":i+1,"effective_from":d,"effective_to":dates[i+1] if i+1<len(dates) else p["end"],
+               "adjustment_ids":sorted(changes[d])} for i,d in enumerate(dates)]
+    return {"policy":p,"support_required":customer["support_required"],"service_cases":service,
+            "timeline":sorted(timeline,key=lambda r:(r["date"],r["area"],r["reference"])),
+            "version_markers":versions,"limitations":["Version markers are derived from completed adjustments only; original and amended cover values are unavailable.",
+              "Billing contacts and servicing cases are separate event types, not verified duplicates or causal relationships.",
+              "Timeline dates are daily granularity; event ordering across systems within a day is unknown."]}
