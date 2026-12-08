@@ -71,3 +71,13 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as err:
             self.read("/api/incident?fault=invalid")
         self.assertEqual(err.exception.code,400)
+    def test_staffing_api(self):
+        r=self.read("/api/staffing?contacts=0&agents=8,12&hourly_cost=20")
+        self.assertEqual([o["agents"] for o in r["options"]],[8,12])
+        self.assertEqual(r["options"][0]["metrics"]["staff_cost"]["mean"],1280)
+        self.assertIsNone(r["options"][0]["metrics"]["service_level"])
+    def test_staffing_invalid(self):
+        for query in ("agents=0","contacts=-1","hourly_cost=nan","agents=8,8"):
+            with self.assertRaises(HTTPError) as err:
+                self.read("/api/staffing?"+query)
+            self.assertEqual(err.exception.code,422)
