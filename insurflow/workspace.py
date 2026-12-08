@@ -19,6 +19,7 @@ from .ingestion import ingest
 from .incidents import investigate, FAULTS
 from .staffing import Demand, compare_staffing
 from .portfolio import joint_experiment
+from .scenario import Intervention
 from .ledger import report as ledger_report
 
 ASSETS = Path(__file__).with_name("web")
@@ -70,22 +71,23 @@ def make_server(customers=1000, seed=42, port=8090):
             elif u.path=="/api/joint":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)
-                    if set(q)-{"reason","contacts","current_agents","alternative_agents","servicing_share","annual_shifts"} or any(len(v)!=1 for v in q.values()):
+                    if set(q)-{"reason","contacts","current_agents","alternative_agents","servicing_share","annual_shifts","profile","reach","support_reach","success","investment","monthly_cost"} or any(len(v)!=1 for v in q.values()):
                         raise ValueError("Invalid joint decision parameters")
                     payload=joint_experiment(records,q.get("reason",["address_lookup"])[0],
-                        Demand(contacts=int(q.get("contacts",["480"])[0])),
+                        Demand(contacts=int(q.get("contacts",["480"])[0]),profile=q.get("profile",["uniform"])[0]),
                         current_agents=int(q.get("current_agents",["10"])[0]),
                         alternative_agents=int(q.get("alternative_agents",["8"])[0]),
                         servicing_share=float(q.get("servicing_share",[".5"])[0]),
-                        shifts=int(q.get("annual_shifts",["250"])[0]),runs=30,seed=seed)
+                        shifts=int(q.get("annual_shifts",["250"])[0]),runs=30,seed=seed,
+                        intervention=replace(illustrative_options()["digital_repair"],**{k:float(q[k][0]) for k in ("reach","support_reach","success","investment","monthly_cost") if k in q}))
                 except (ValueError,OverflowError) as exc:
                     status,payload=422,{"error":str(exc)}
             elif u.path=="/api/staffing":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)
-                    if set(q)-{"contacts","handle_minutes","patience_minutes","target_minutes","hourly_cost","agents"} or any(len(v)!=1 for v in q.values()):
+                    if set(q)-{"contacts","handle_minutes","patience_minutes","target_minutes","hourly_cost","agents","profile"} or any(len(v)!=1 for v in q.values()):
                         raise ValueError("Invalid staffing parameters")
-                    args={k:(int(v[0]) if k=="contacts" else float(v[0])) for k,v in q.items() if k!="agents"}
+                    args={k:(int(v[0]) if k=="contacts" else v[0] if k=="profile" else float(v[0])) for k,v in q.items() if k!="agents"}
                     agents=tuple(int(n) for n in q.get("agents",["8,10,12"])[0].split(","))
                     payload=compare_staffing(Demand(**args),agents,runs=30,seed=seed)
                 except (ValueError,OverflowError) as exc:
