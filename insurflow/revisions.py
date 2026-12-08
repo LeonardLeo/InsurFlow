@@ -35,6 +35,13 @@ class Registry:
         return row[0] if row else None
     def stage(self,source):
         book,_,evidence=import_snapshot(source.get)
+        # Reject books outside the supported workspace population and billing model.
+        if not 100<=len(book["customers"])<=10000 or not book["policies"]:
+            raise ValueError("Registry requires 100..10000 customers and at least one policy")
+        from .rebilling import portfolio_rebilling
+        from .ledger import project
+        portfolio_rebilling(book)
+        project(book)
         m=manifest_for(book)
         if m["snapshot_id"]!=evidence["snapshot_id"]:
             raise ValueError("Snapshot identity mismatch")

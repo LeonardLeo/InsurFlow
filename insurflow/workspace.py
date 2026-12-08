@@ -21,6 +21,8 @@ from .monitoring import monitor
 from .executive import render_brief
 from .amendments import portfolio_projection, state_on, version_contract, baseline
 from .optimisation import search
+from .rebilling import portfolio_rebilling, reprice
+from .revisions import Registry
 from .incidents import investigate, FAULTS
 from .staffing import Demand, compare_staffing
 from .portfolio import joint_experiment
@@ -48,6 +50,9 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
     linked=service_summary(imported,records)
     overview=analyse_book(imported)
     contracts=portfolio_projection(imported)
+    billing=portfolio_rebilling(imported)
+    billing_index={r["policy_id"]:r for r in billing["reports"]}
+    registry_revision=getattr(adapter,"registry_revision",None)
     contract_index={r['policy_id']:r for r in contracts['reports']}
     policy_index={p['id']:p for p in imported['policies']}
     diagnosis=diagnose(records)
@@ -166,6 +171,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if not p:
                         raise ValueError("Unknown policy")
                     result=version_contract(p,baseline(p),q["amendments"])
+                    result["rebilling"]=reprice(p,result,[v for v in imported["payments"] if v["policy_id"]==p["id"]])
                     return self.send_payload(200,json.dumps(result,allow_nan=False).encode(),"application/json")
                 if u.path in ("/api/investment-evidence","/api/pilot-observations"):
                     required={"plan"} if u.path=="/api/investment-evidence" else {"investment_id","csv"}
@@ -247,7 +253,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     return self.json_response(422,{"error":str(exc)})
             if u.path=="/api/audit-integrity":
                 return self.json_response(200,audit.verify() if access else {"status":"unsealed_demo","limitations":["Demo history is not attributable or sealed."]})
-            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8"),"/contract-search.js":("contract-search.js","text/javascript; charset=utf-8"),"/access.js":("access.js","text/javascript; charset=utf-8"),"/login.js":("login.js","text/javascript; charset=utf-8")}
+            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8"),"/contract-search.js":("contract-search.js","text/javascript; charset=utf-8"),"/access.js":("access.js","text/javascript; charset=utf-8"),"/rebilling.js":("rebilling.js","text/javascript; charset=utf-8"),"/login.js":("login.js","text/javascript; charset=utf-8")}
             if u.path in assets:
                 filename,kind=assets[u.path]
                 self.send_payload(200,(ASSETS/filename).read_bytes(),kind)
@@ -268,7 +274,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
             elif u.path=="/api/diagnosis":
                 payload=diagnosis
             elif u.path=="/api/integration":
-                payload={"manifest":manifest,"mode":"Verified synthetic snapshot adapter","source":"synthetic","snapshot":snapshot}
+                payload={"manifest":manifest,"mode":"Verified synthetic snapshot adapter","source":"synthetic","snapshot":snapshot,"registry_revision":registry_revision}
             elif u.path=="/api/monitoring":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)
@@ -350,6 +356,20 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                                     "adjustments":len(r["adjustments"]),"net_adjustment_pence":r["net_adjustment_pence"]} for r in ordered[:30]]}
                 except (ValueError,TypeError) as exc:
                     status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/rebilling":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)-{"policy_id"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Invalid rebilling query")
+                    if "policy_id" in q:
+                        payload=billing_index.get(q["policy_id"][0])
+                        if payload is None:
+                            raise ValueError("Unknown policy")
+                    else:
+                        ordered=sorted(billing["reports"],key=lambda r:(not bool(r["revisions"]),-abs(r["net_adjustment_pence"]),r["policy_id"]))
+                        payload={"totals":billing["totals"],"preview":[{"policy_id":r["policy_id"],"net_adjustment_pence":r["net_adjustment_pence"],"amendments":len(r["revisions"])} for r in ordered[:30]]}
+                except ValueError as exc:
+                    status,payload=422,{"error":str(exc)}
             elif u.path=="/api/ledger":
                 report=ledger_report(imported)
                 payload={"totals":report["totals"],"limitations":report["limitations"],
@@ -427,13 +447,18 @@ def main():
     p.add_argument("--seed",type=int,default=42)
     p.add_argument("--port",type=int,default=8090)
     p.add_argument("--audit-db",default="insurflow-history.sqlite3",help="Local SQLite investigation history")
-    p.add_argument("--source-port",type=int,help="Optional local synthetic snapshot API port")
+    sources=p.add_mutually_exclusive_group()
+    sources.add_argument("--source-port",type=int,help="Optional local synthetic snapshot API port")
+    sources.add_argument("--snapshot-db",help="Use the active verified snapshot from a local registry")
     mode=p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--access-config",help="Owner-only local credentials file")
     mode.add_argument("--demo",action="store_true",help="Explicit unauthenticated synthetic demo mode")
     a=p.parse_args()
     access=Access.from_file(a.access_config) if a.access_config else None
     source=HttpSource(a.source_port) if a.source_port is not None else None
+    if a.snapshot_db:
+        with Registry(a.snapshot_db) as registry:
+            source=registry.pinned_source()
     with make_server(a.customers,a.seed,a.port,a.audit_db,source=source,access=access) as server:
         print("InsurFlow workspace: http://127.0.0.1:"+str(server.server_port),flush=True)
         server.serve_forever()
