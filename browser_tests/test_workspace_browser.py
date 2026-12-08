@@ -1,5 +1,7 @@
 """Browser acceptance checks; run with pytest and Playwright installed."""
 from pathlib import Path
+import json
+from insurflow.evidence import fingerprint
 import threading
 import pytest
 from playwright.sync_api import sync_playwright, expect
@@ -127,6 +129,8 @@ def test_workspaces(base_url):
             with page.expect_download() as download:
                 page.get_by_role("button",name="Export dossier JSON").click()
             assert download.value.suggested_filename.startswith("insurflow-evidence-")
+            dossier=json.loads(download.value.path().read_text(encoding="utf-8"))
+            assert dossier["evidence_id"]==fingerprint({k:v for k,v in dossier.items() if k!="evidence_id"})
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(output/f"{name}-evidence.png"),full_page=True)
             page.locator('button[data-view="joint"]').click()
@@ -139,6 +143,8 @@ def test_workspaces(base_url):
             with page.expect_download() as investment_download:
                 page.get_by_role("button",name="Export investment case").click()
             assert investment_download.value.suggested_filename.startswith("investment-")
+            investment=json.loads(investment_download.value.path().read_text(encoding="utf-8"))
+            assert investment["evidence_id"]==fingerprint({k:v for k,v in investment.items() if k!="evidence_id"})
             page.screenshot(path=str(output/f"{name}-investment-evidence.png"),full_page=True)
             page.get_by_role("button",name="Evaluate supplied pilot observations").click()
             expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
@@ -156,6 +162,8 @@ def test_workspaces(base_url):
             with page.expect_download() as pilot_download:
                 page.get_by_role("button",name="Export supplied pilot report").click()
             assert pilot_download.value.suggested_filename.startswith("supplied-pilot-")
+            pilot=json.loads(pilot_download.value.path().read_text(encoding="utf-8"))
+            assert pilot["evidence_id"]==fingerprint({k:v for k,v in pilot.items() if k!="evidence_id"})
             with page.expect_download() as report_download:
                 page.get_by_role("button",name="Export management brief").click()
             assert report_download.value.suggested_filename.endswith(".html")
@@ -213,6 +221,8 @@ def test_workspaces(base_url):
                 page.get_by_role("button",name="Export stress search").click()
             assert stress_download.value.suggested_filename.startswith("stress-search-")
             stress_download.value.save_as(str(output/f"{name}-stress-search.json"))
+            stress=json.loads(stress_download.value.path().read_text(encoding="utf-8"))
+            assert stress["search_id"]==fingerprint({k:v for k,v in stress.items() if k!="search_id"})
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(output/f"{name}-stress-search.png"),full_page=True)
             assert not errors, errors

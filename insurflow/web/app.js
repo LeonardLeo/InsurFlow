@@ -68,12 +68,12 @@ async function refreshHistory(kind,parent){
  let h=parent.querySelector(".history-area");
  if(!h){h=node("section",null,"history-area");parent.append(h);}
  const token=String(Number(h.dataset.request||0)+1);h.dataset.request=token;
- try{const r=await fetch("/api/history?kind="+encodeURIComponent(kind));const d=await r.json();if(!r.ok)throw Error(d.error);
+ try{const r=await fetch("/api/history?kind="+encodeURIComponent(kind));const raw=await r.text(),d=JSON.parse(raw);if(!r.ok)throw Error(d.error);
  if(h.dataset.request!==token)return;
  h.replaceChildren(node("p","Dataset fingerprint: "+d.dataset_id.slice(0,12),"note"));
  if(!d.entries.length){h.append(node("p","No recorded investigations for this dataset.","note"));return;}
  h.append(table("Recorded investigations",["ID","Recorded (UTC)","Scenario","Outcome"],d.entries.map(e=>[num(e.id),e.recorded_at.slice(0,19).replace("T"," "),label(e.result.fault||e.result.reason)+(e.result.option?" / "+label(e.result.option):""),label(e.status)])));
- const b=node("button","Export investigation history","text-action");b.type="button";b.addEventListener("click",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:"application/json"}));const a=node("a");a.href=url;a.download=kind+"-history.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});h.append(b);
+ const b=node("button","Export investigation history","text-action");b.type="button";b.addEventListener("click",()=>{const url=URL.createObjectURL(new Blob([raw],{type:"application/json"}));const a=node("a");a.href=url;a.download=kind+"-history.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});h.append(b);
  }catch(err){if(h.dataset.request===token)h.textContent="History unavailable: "+err.message;}
 }
 function policyExplorer(d){

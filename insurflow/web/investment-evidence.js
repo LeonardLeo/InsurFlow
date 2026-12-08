@@ -2,7 +2,7 @@
 let chosenInvestment=null;
 async function evidenceRequest(path,body){
  const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
- const d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d;
+ const raw=await r.text(),d=JSON.parse(raw);if(!r.ok)throw Error(d.error||"Request failed");Object.defineProperty(d,"rawEvidence",{value:raw,enumerable:false});return d;
 }
 function exportFile(name,body,type="application/json"){
  const url=URL.createObjectURL(new Blob([body],{type})),a=node("a");
@@ -58,7 +58,7 @@ function investmentEvidencePanel(d){
      chosenInvestment=saved.audit.id;status.textContent="Recorded investment #"+saved.audit.id;executiveExport(actions,saved.audit.id,null,status);
      if(!actions.querySelector(".open-pilot")){const next=node("button","Evaluate supplied pilot observations","secondary-action open-pilot");next.type="button";next.addEventListener("click",()=>load("verification"));actions.append(next);}
     }catch(err){status.textContent="Unable to record investment: "+err.message;}finally{save.disabled=false;}});
-   download.addEventListener("click",()=>exportFile("investment-"+r.plan_id.slice(0,12)+".json",JSON.stringify(r,null,2)));
+   download.addEventListener("click",()=>exportFile("investment-"+r.plan_id.slice(0,12)+".json",r.rawEvidence));
   }catch(err){status.textContent="Unable to preview investment: "+err.message;out.dataset.state="error";}
   finally{run.disabled=false;for(const input of g.querySelectorAll("select,input"))input.disabled=false;}
  });
@@ -93,7 +93,7 @@ function suppliedPilotPanel(){
    const actions=node("div",null,"evidence-actions"),save=node("button","Record supplied pilot","action"),download=node("button","Export supplied pilot report","secondary-action");
    save.type=download.type="button";actions.append(save,download);out.append(actions);out.dataset.state="loaded";status.textContent="Supplied pilot assessed. No deployment authorised.";
    save.addEventListener("click",async()=>{save.disabled=true;try{const saved=await evidenceRequest("/api/pilot-observations",{...body,evidence_id:d.evidence_id});status.textContent="Recorded supplied pilot #"+saved.audit.id;executiveExport(actions,body.investment_id,saved.audit.id,status);if(history.open)await refreshHistory("supplied_pilot",history);}catch(err){status.textContent="Unable to record pilot: "+err.message;}finally{save.disabled=false;}});
-   download.addEventListener("click",()=>exportFile("supplied-pilot-"+d.evidence_id.slice(0,12)+".json",JSON.stringify(d,null,2)));
+   download.addEventListener("click",()=>exportFile("supplied-pilot-"+d.evidence_id.slice(0,12)+".json",d.rawEvidence));
   }catch(err){out.dataset.state="error";status.textContent="Unable to evaluate CSV: "+err.message;}finally{run.disabled=false;s.disabled=false;file.disabled=false;}
  });
  const history=node("details",null,"dossier-history");history.append(node("summary","Recorded supplied pilot evaluations"));history.addEventListener("toggle",()=>{if(history.open)refreshHistory("supplied_pilot",history);});p.append(history);

@@ -66,7 +66,7 @@ function stressPanel(d){
  const [dl,ds]=fieldSelect("stress-candidate","Inspect a candidate",r.candidates.map((c,i)=>[String(i),label(c.strategy)+" / "+c.agents+" agents"]));
  const detail=node("div");function draw(){const v=r.candidates[Number(ds.value)];detail.replaceChildren(table("Scenario-by-scenario checks",["Scenario","Service P05","Abandonment P95","Cost P95","Unmet gates"],v.scenarios.map(s=>[label(s.scenario),pct(s.service_p05),pct(s.abandonment_p95),money(s.cost_change_p95),Object.entries(s.checks).filter(([k,v])=>v!=="met").map(([k])=>label(k)).join(", ")||"None"])));}
  ds.addEventListener("change",draw);out.append(dl,detail);draw();
- const download=node("button","Export stress search","secondary-action");download.type="button";download.addEventListener("click",()=>exportFile("stress-search-"+r.search_id.slice(0,12)+".json",JSON.stringify(r,null,2)));out.append(download,node("p",r.limitations.join(" "),"note"));out.dataset.state="loaded";status.textContent="Search complete. No deployment authorised.";
+ const download=node("button","Export stress search","secondary-action");download.type="button";download.addEventListener("click",()=>exportFile("stress-search-"+r.search_id.slice(0,12)+".json",r.rawEvidence));out.append(download,node("p",r.limitations.join(" "),"note"));out.dataset.state="loaded";status.textContent="Search complete. No deployment authorised.";
  }catch(err){out.dataset.state="error";status.textContent="Unable to search: "+err.message;}finally{run.disabled=false;for(const i of g.querySelectorAll("input"))i.disabled=false;}});
  return p;
 }
