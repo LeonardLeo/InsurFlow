@@ -118,3 +118,5 @@ python -m insurflow.workspace --access-config ./insurflow-access.json --audit-db
 ```
 
 Use a new database for authenticated mode; existing unsealed demo records are not silently migrated. On Unix, both files must be owner-only. Do not use the example account names as passwords. Analysts record evidence, reviewers record separately attributable reviews, and viewers browse existing reports. The integration centre verifies the keyed record chain and exports a checkpoint that can be retained separately. This remains a loopback-only research prototype, not production authentication, external SSO or an immutable audit service. See [local access and evidence governance](docs/local-governance.md).
+
+The workspace focus selector isolates a single report section without discarding its current results. Select All sections to restore the complete report. Desktop navigation is grouped by operational review, decisions and assurance.

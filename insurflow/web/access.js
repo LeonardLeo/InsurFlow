@@ -48,3 +48,27 @@ function reviewPanel(){
 }
 
 function startAccess(){new MutationObserver(applyRole).observe(document.getElementById("content"),{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});return sessionContext();}
+
+function workspaceOutline(view,content){
+ const target=$("workspace-outline");target.replaceChildren();target.hidden=true;
+ const named=[];
+ for(const child of content.children){
+  let heading=child.querySelector("h2");
+  let title=child.classList.contains("metrics")?"Key measures":child.classList.contains("visual-grid")?"Performance charts":child.classList.contains("executive-review")?"Executive investigation brief":heading?.textContent;
+  if(!title&&child.classList.contains("pilot-verdict"))title="Evidence screen";
+  if(!title&&child.classList.contains("note"))title="Modelling limitations";
+  if(title)named.push([child,title]);
+ }
+ if(named.length<3)return;
+ const labelEl=node("label","Focus this workspace"),select=node("select");select.id="workspace-focus";labelEl.htmlFor=select.id;
+ const all=node("option","All sections");all.value="all";select.append(all);
+ named.forEach(([panel,title],i)=>{const option=node("option",title);option.value=String(i);select.append(option);});
+ const help=node("span","Show one section or the complete workspace.","outline-help");
+ const count=node("span",named.length+" sections","outline-count");
+ target.append(labelEl,select,help,count);target.hidden=false;
+ select.addEventListener("change",()=>{
+   const selected=select.value;
+   for(const [i,[panel]] of named.entries())panel.hidden=selected!=="all"&&Number(selected)!==i;
+   count.textContent=selected==="all"?named.length+" sections":"1 of "+named.length+" sections";
+ });
+}
