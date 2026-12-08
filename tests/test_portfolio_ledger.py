@@ -71,3 +71,15 @@ class LedgerTests(unittest.TestCase):
         original=copy.deepcopy(self.book)
         project(self.book)
         self.assertEqual(original,self.book)
+    def test_duplicate_assumed_receipt(self):
+        p=project(self.book)
+        receipt=next(r for r in p["receipts"] if r["origin"]=="assumed_paid")
+        p["receipts"].append(dict(receipt,id="duplicate"))
+        with self.assertRaises(ValueError):
+            validate_projection(p,self.book)
+    def test_missing_assumed_receipt(self):
+        p=project(self.book)
+        i=next(i for i,r in enumerate(p["receipts"]) if r["origin"]=="assumed_paid")
+        p["receipts"].pop(i)
+        with self.assertRaises(ValueError):
+            validate_projection(p,self.book)
