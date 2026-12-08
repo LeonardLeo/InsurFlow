@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import sqlite3
 from dataclasses import replace
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from .lifecycle import generate_book
 from .business import analyse_book
-from .diagnosis import synthetic_records, diagnose, REASONS
+from .diagnosis import diagnose, REASONS
 from .model import Event
 from dataclasses import fields
 from .discovery import discover
@@ -21,15 +22,20 @@ from .staffing import Demand, compare_staffing
 from .portfolio import joint_experiment
 from .scenario import Intervention
 from .ledger import report as ledger_report
+from .linked import generate_linked, service_summary
+from .verification import simulate_pilot
+from .audit import AuditStore, dataset_identity
 
 ASSETS = Path(__file__).with_name("web")
 
-def make_server(customers=1000, seed=42, port=8090):
+def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:"):
     if not 100 <= customers <= 10000:
         raise ValueError("customers must be 100..10000")
     book=generate_book(customers,seed)
-    records=list(synthetic_records(customers,seed))
     imported,manifest=ingest(lambda path:mock_response(book,path)[1])
+    records=generate_linked(imported,customers,seed)
+    dataset_id=dataset_identity(imported,records)
+    linked=service_summary(imported,records)
     overview=analyse_book(imported)
     diagnosis=diagnose(records)
     diagnosis['journeys']=discover(Event(**{f.name:r[f.name] for f in fields(Event)}) for r in records)
@@ -40,7 +46,46 @@ def make_server(customers=1000, seed=42, port=8090):
         if custom:
             options["custom"] = replace(options["digital_repair"], **dict(custom))
         return compare_options(records,reason,options,runs=30,seed=seed)
+    @lru_cache(maxsize=4)
+    def verification(reason):
+        return simulate_pilot(imported,records,reason,seed)
+    audit=AuditStore(audit_db)
     class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            u=urlsplit(self.path)
+            try:
+                if u.query or u.path not in ("/api/incident","/api/verification"):
+                    return self.send_payload(404,b'{"error":"Not found"}',"application/json")
+                # Local, same-origin JSON only; reject browser cross-origin writes.
+                origin=self.headers.get("Origin")
+                allowed_origin="http://127.0.0.1:"+str(self.server.server_port)
+                if origin and origin!=allowed_origin:
+                    return self.send_payload(403,b'{"error":"Origin rejected"}',"application/json")
+                if self.headers.get_content_type()!="application/json":
+                    raise ValueError("Expected JSON request")
+                size=int(self.headers.get("Content-Length","0"))
+                if not 1<=size<=4096:
+                    raise ValueError("Invalid request size")
+                q=json.loads(self.rfile.read(size))
+                if not isinstance(q,dict):
+                    raise ValueError("Expected JSON object")
+                if u.path=="/api/incident":
+                    if set(q)!={"fault"} or q["fault"] not in FAULTS:
+                        raise ValueError("Invalid incident scenario")
+                    kind="integration"
+                    result=investigate(book,q["fault"])
+                else:
+                    if set(q)!={"reason"} or q["reason"] not in REASONS[:-1]:
+                        raise ValueError("Invalid verification reason")
+                    kind="verification"
+                    result=verification(q["reason"])
+                entry=audit.record(dataset_id,kind,result)
+                self.send_payload(201,json.dumps({**result,"audit":entry},allow_nan=False).encode(),"application/json")
+            except (ValueError,TypeError,KeyError) as exc:
+                self.send_payload(422,json.dumps({"error":str(exc)}).encode(),"application/json")
+            except sqlite3.Error:
+                self.send_payload(503,b'{"error":"Investigation could not be recorded"}',"application/json")
+
         def send_payload(self,status,payload,content_type):
             self.send_response(status)
             self.send_header("Content-Type",content_type)
@@ -64,6 +109,31 @@ def make_server(customers=1000, seed=42, port=8090):
                 payload=diagnosis
             elif u.path=="/api/integration":
                 payload={"manifest":manifest,"mode":"In-process mock contract","source":"synthetic"}
+            elif u.path=="/api/linked":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)-{"product"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Invalid linked report query")
+                    product=q.get("product",["all"])[0]
+                    payload=linked if product=="all" else service_summary(imported,records,product)
+                    payload={**payload,"dataset_id":dataset_id}
+                except ValueError as exc:
+                    status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/history":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)-{"kind","limit"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Invalid history query")
+                    payload={"dataset_id":dataset_id,"entries":audit.history(dataset_id,q.get("kind",[None])[0],int(q.get("limit",["20"])[0]))}
+                except ValueError as exc:
+                    status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/verification":
+                q=parse_qs(u.query,keep_blank_values=True)
+                reason=q.get("reason",["address_lookup"])
+                if set(q)-{"reason"} or len(reason)!=1 or reason[0] not in REASONS[:-1]:
+                    status,payload=422,{"error":"Invalid verification reason"}
+                else:
+                    payload=verification(reason[0])
             elif u.path=="/api/ledger":
                 report=ledger_report(imported)
                 payload={"totals":report["totals"],"limitations":report["limitations"],
@@ -124,15 +194,25 @@ def make_server(customers=1000, seed=42, port=8090):
             else:
                 status,payload=404,{"error":"Not found"}
             self.send_payload(status,json.dumps(payload,allow_nan=False).encode(),"application/json")
-    return ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    class WorkspaceServer(ThreadingHTTPServer):
+        daemon_threads=False
+        def server_close(self):
+            super().server_close()
+            audit.close()
+    try:
+        return WorkspaceServer(("127.0.0.1",port),Handler)
+    except BaseException:
+        audit.close()
+        raise
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--customers",type=int,default=1000)
     p.add_argument("--seed",type=int,default=42)
     p.add_argument("--port",type=int,default=8090)
+    p.add_argument("--audit-db",default="insurflow-history.sqlite3",help="Local SQLite investigation history")
     a=p.parse_args()
-    with make_server(a.customers,a.seed,a.port) as server:
+    with make_server(a.customers,a.seed,a.port,a.audit_db) as server:
         print("InsurFlow workspace: http://127.0.0.1:"+str(server.server_port),flush=True)
         server.serve_forever()
 
