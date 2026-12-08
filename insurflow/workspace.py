@@ -16,6 +16,7 @@ from .discovery import discover
 from .options import compare_options, illustrative_options
 from .integration import response as mock_response
 from .ingestion import ingest
+from .incidents import investigate, FAULTS
 
 ASSETS = Path(__file__).with_name("web")
 
@@ -59,6 +60,13 @@ def make_server(customers=1000, seed=42, port=8090):
                 payload=diagnosis
             elif u.path=="/api/integration":
                 payload={"manifest":manifest,"mode":"In-process mock contract","source":"synthetic"}
+            elif u.path=="/api/incident":
+                q=parse_qs(u.query,keep_blank_values=True)
+                fault=q.get("fault",["healthy"])
+                if set(q)-{"fault"} or len(fault)!=1 or fault[0] not in FAULTS:
+                    status,payload=400,{"error":"Invalid incident scenario"}
+                else:
+                    payload=investigate(book,fault[0])
             elif u.path=="/api/decisions":
                 q=parse_qs(u.query,keep_blank_values=True)
                 reason=q.get("reason",["address_lookup"])
