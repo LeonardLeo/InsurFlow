@@ -63,3 +63,56 @@
 .enterprise .handoff-notice{padding:10px 12px;border-left:3px solid var(--copper);background:#f1ebe6;color:var(--ink);font-size:13px}
 @media(max-width:1050px){.enterprise .register-row{grid-template-columns:repeat(2,minmax(0,1fr))}.enterprise .register-row .action{justify-self:start;max-width:100%}}
 @media(max-width:720px){.enterprise #workspace-route .route-copy{flex-basis:auto}.enterprise .register-row{grid-template-columns:minmax(0,1fr);gap:6px}.enterprise .register-row .action{width:100%}.enterprise .priority-actions button{width:100%}}
+
+/* Round 45 screenshot-led hierarchy: actionable priorities precede supporting findings. */
+.enterprise .workspace-masthead{padding-bottom:6px}
+.enterprise #main>h1{margin-top:11px}
+.enterprise #description{margin-bottom:12px}
+.enterprise #workspace-route{padding:10px 13px;gap:8px}
+.enterprise #workspace-outline{margin:10px 0 14px}
+.enterprise .workspace-task-summary{padding:10px 13px 5px}
+.enterprise .workspace-task-picker{padding:5px 13px 10px}
+.enterprise .operating-metrics{margin-top:12px}
+.enterprise .executive-review{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.enterprise .executive-review>.priority-panel{grid-column:1;grid-row:1/span 2}
+.enterprise .executive-review>.findings{grid-column:2;grid-row:1;min-width:0;padding:18px}
+.enterprise .executive-trends{grid-column:2;grid-row:2}
+.enterprise .finding-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+.enterprise .finding strong{font-size:19px}
+.enterprise .findings .finding p{margin:4px 0 7px}
+.enterprise .priority-panel .priority-list{gap:0}
+.enterprise .priority-item{padding:10px 0}
+.enterprise .priority-actions{gap:5px}
+.enterprise .priority-actions button{margin:0}
+.enterprise .mobile-source-boundary{display:none}
+@media(min-width:1051px){
+ .enterprise #workspace-outline{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,.7fr)}
+ .enterprise .workspace-task-nav{grid-column:1/-1}
+ .enterprise .workspace-task-summary{grid-column:1;align-self:center}
+ .enterprise .workspace-task-picker{grid-column:2;align-self:center;padding:10px 13px;flex-wrap:wrap}
+ .enterprise .workspace-task-picker label{flex:0 0 100%}
+ .enterprise .workspace-task-picker select{width:100%;max-width:100%!important}
+}
+@media(max-width:1050px){
+ .enterprise .executive-review{grid-template-columns:minmax(0,1fr)}
+ .enterprise .executive-review>.priority-panel,.enterprise .executive-review>.findings,.enterprise .executive-trends{grid-column:1;grid-row:auto}
+}
+@media(max-width:720px){
+ .enterprise header{flex-wrap:wrap;row-gap:4px}
+ .enterprise .header-context{flex:1;justify-content:flex-end}
+ .enterprise .mobile-source-boundary{display:block;width:100%;font-size:10px;line-height:1.2;color:var(--muted);border-top:1px solid var(--line);padding-top:4px}
+ .enterprise .workspace-masthead{border:0;padding:0}
+ .enterprise .workspace-masthead .eyebrow{font-size:9px;letter-spacing:1px}
+ .enterprise #main>h1{margin-top:7px;font-size:29px}
+ .enterprise #description{font-size:12px;margin-bottom:8px}
+ .enterprise #workspace-route{padding:8px 10px}
+ .enterprise .route-copy p{font-size:11px}
+ .enterprise .route-action{margin-top:6px;padding:7px 9px;font-size:11px}
+ .enterprise .workspace-task-summary{padding:8px 10px 3px}
+ .enterprise .workspace-task-title{font-size:17px}
+ .enterprise .workspace-task-description{font-size:11px;margin:3px 0}
+ .enterprise .workspace-task-picker{padding:4px 10px 8px}
+ .enterprise .workspace-task-picker label{margin-bottom:2px}
+ .enterprise .executive-review>.findings{padding:14px}
+ .enterprise .priority-actions button{min-height:40px}
+}

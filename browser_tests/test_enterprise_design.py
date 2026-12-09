@@ -53,6 +53,13 @@ def test_enterprise_operating_review_and_planning():
                     for selector in (".route-kind",".metric-denominator",".route-action",".finding h3",".findings .text-action"):
                         assert contrast(page.locator(selector).first)>=4.5,selector
                     fit(page)
+                    priority=page.locator(".executive-review>.priority-panel")
+                    finding=page.locator(".executive-review>.findings")
+                    assert priority.bounding_box()["y"]<=finding.bounding_box()["y"]+1
+                    if width==1440:
+                        assert priority.bounding_box()["y"]<height*.75
+                        assert priority.locator(".priority-item").first.bounding_box()["y"]<height
+                    if width<=720:expect(page.locator(".mobile-source-boundary")).to_be_visible()
                     page.screenshot(path=str(OUT/f"enterprise-{width}-overview.png"),full_page=True)
                     if width==1440:
                         page.locator(".skip-main").focus()
