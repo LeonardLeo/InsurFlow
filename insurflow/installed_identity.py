@@ -59,3 +59,23 @@ def verify_installed_files(wheel, package_root):
                 raise ValueError("Installed package differs from candidate: " + relative)
     return {"package_files": len(actual), "wheel_sha256": hashlib.sha256(Path(wheel).read_bytes()).hexdigest(),
             "status": "source_and_assets_match"}
+
+
+def main():
+    # This file can also be copied from a trusted checkout and executed outside
+    # it using the candidate interpreter, before importing the candidate.
+    import argparse
+    import importlib.util
+    import json
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("wheel", type=Path)
+    args = parser.parse_args()
+    spec = importlib.util.find_spec("insurflow")
+    if spec is None or not spec.origin or not spec.submodule_search_locations:
+        raise ValueError("Installed InsurFlow package not found")
+    print(json.dumps(verify_installed_files(args.wheel, Path(spec.origin).parent), indent=2))
+
+
+if __name__ == "__main__":
+    main()
