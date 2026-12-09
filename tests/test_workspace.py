@@ -410,3 +410,16 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(raw("POST","/api/incident",body,headers+[headers[-1]]),422)
         self.assertEqual(raw("POST","/api/incident",body,headers+[("Transfer-Encoding","chunked")]),422)
         self.assertEqual(raw("POST","/api/incident",body,headers+[("Origin",self.base),("Origin",self.base)]),403)
+    def test_recorded_sensitivity_read_only(self):
+        from insurflow.connected_workforce import example_inputs
+        from insurflow.evidence import fingerprint
+        x=example_inputs();x["demand"]["contacts"]=45
+        q={"inputs":x,"strategy":"combined","stress":.2}
+        p=self.post("/api/investigation-plan",q,expected=200)
+        r=self.post("/api/investigation-plan",{**q,"evidence_id":p["evidence_id"]},expected=201)
+        i=r["audit"]["id"]
+        before=self.read("/api/investigation?id="+str(i))
+        s=self.post("/api/plan-sensitivity",{"investigation_id":i,"scenario":"base"},expected=200)
+        self.assertEqual(s["investment_evidence_id"],p["evidence_id"])
+        self.assertEqual(s["report_id"],fingerprint({k:v for k,v in s.items() if k!="report_id"}))
+        self.assertEqual(self.read("/api/investigation?id="+str(i)),before)

@@ -96,7 +96,7 @@ function investigationWorkbench(d){
  function verify(){
   heading("Verify and preserve the evidence","Recorded investigation #"+recordId+" / "+label(plan.reason)+". Supplied synthetic observations cannot clear failed planning gates.");
   body.append(node("p","Planning: "+label(plan.status),"investigation-verdict"));
-  const reviewBox=guidedReviewPanel(recordId);body.append(reviewBox);
+  const reviewBox=guidedReviewPanel(recordId);body.append(reviewBox,planSensitivityPanel(recordId));
   if(plan.strategy==="roster_only"){body.append(node("p","A digital servicing pilot cannot validate a roster-only decision. Workforce observations are required."),action("Return to priorities",()=>render(0),true));return;}
   const [l,fixture]=fieldSelect("investigation-fixture","Synthetic benchmark fixture",[["harm","Customer outcome deterioration"],["small","Insufficient observations"],["safe","Favourable fixture"],["no_benefit","No demonstrated benefit"]]),status=node("p",null,"note"),file=node("input"),fl=node("label","Supply product-specific synthetic CSV"),results=node("div");file.type="file";file.accept=".csv";file.id="investigation-csv";fl.append(file);status.setAttribute("role","status");results.id="investigation-pilot-result";
   body.append(l,action("Download synthetic pilot fixture",async()=>{try{const r=await fetch("/api/investigation-template?"+new URLSearchParams({id:recordId,scenario:fixture.value}));if(!r.ok)throw Error((await r.json()).error);exportFile("investigation-pilot-"+fixture.value+".csv",await r.text(),"text/csv");}catch(e){error(status,e);}},true),fl);
@@ -133,4 +133,20 @@ function guidedReviewPanel(id){
   }else details.append(node("p",accessContext.secure?"A separate reviewer account records assessments.":"Sign in using an authenticated reviewer account to record an assessment.","note"));
   }catch(e){status.textContent=e.message;}
  };p.refresh();return p;
+}
+
+function planSensitivityPanel(id){
+ const p=node("details",null,"plan-sensitivity"),summary=node("summary","Challenge recorded model assumptions"),status=node("p",null,"note"),out=node("div");
+ status.setAttribute("role","status");out.id="plan-sensitivity-result";
+ const [l,s]=fieldSelect("plan-sensitivity-scenario","Recorded scenario",[["base","Base conditions"],["compound_pressure","Compound pressure"]]);
+ const run=node("button","Run recorded sensitivity","action");run.type="button";
+ p.append(summary,node("p","Compare the recorded strategy using different queue routing and handling-time assumptions. This supplementary calculation does not modify the recorded review.","note"),l,run,status,out);
+ s.addEventListener("change",()=>{out.replaceChildren();delete out.dataset.state;status.textContent="";});
+ run.addEventListener("click",async()=>{
+  run.disabled=true;s.disabled=true;out.replaceChildren();delete out.dataset.state;status.textContent="Replaying the recorded scenario and alternative assumptions…";
+  try{const r=await evidenceRequest("/api/plan-sensitivity",{investigation_id:id,scenario:s.value});
+   out.append(node("h3",label(r.status)),table("Assumption comparison",["Handling","Routing","Service P05","Home P05","Motor P05","Abandonment P95","Annual cost change P95","Unmet checks"],r.variants.map(v=>{const m=v.selected.metrics;return [label(v.distribution),label(v.routing),pct(m.service_level?.p05),pct(m.home_service_level?.p05),pct(m.motor_service_level?.p05),pct(m.abandonment_rate?.p95),moneyExact(m.annual_cost_change.p95),v.unmet_checks.length];})),node("p",r.limitations.join(" "),"note"));
+   const b=node("button","Export recorded sensitivity","secondary-action");b.type="button";b.addEventListener("click",()=>exportFile("plan-sensitivity-"+r.report_id.slice(0,12)+".json",r.rawEvidence));out.append(b);out.dataset.state="loaded";status.textContent="Original scenario replay matched the recorded evidence.";
+  }catch(e){status.textContent=e.message;out.dataset.state="error";}finally{run.disabled=false;s.disabled=false;applyRole();}
+ });return p;
 }

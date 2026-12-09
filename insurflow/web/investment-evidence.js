@@ -56,7 +56,7 @@ function investmentEvidencePanel(d){
    save.addEventListener("click",async()=>{save.disabled=true;try{
      const saved=await evidenceRequest("/api/investment-evidence",{plan,evidence_id:r.evidence_id});
      chosenInvestment=saved.audit.id;status.textContent="Recorded investment #"+saved.audit.id;executiveExport(actions,saved.audit.id,null,status);
-     if(!actions.querySelector(".open-pilot")){const next=node("button","Evaluate supplied pilot observations","secondary-action open-pilot");next.type="button";next.addEventListener("click",()=>load("verification"));actions.append(next);}
+     if(!actions.querySelector(".open-pilot")){const next=node("button","Evaluate supplied pilot observations","secondary-action open-pilot");next.type="button";next.addEventListener("click",()=>{workspacePreferences.set("verification","group:supplied");load("verification");});actions.append(next);}
     }catch(err){status.textContent="Unable to record investment: "+err.message;}finally{save.disabled=false;}});
    download.addEventListener("click",()=>exportFile("investment-"+r.plan_id.slice(0,12)+".json",r.rawEvidence));
   }catch(err){status.textContent="Unable to preview investment: "+err.message;out.dataset.state="error";}

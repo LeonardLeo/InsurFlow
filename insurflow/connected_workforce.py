@@ -11,7 +11,7 @@ from .audit import dataset_identity
 from .evidence import fingerprint
 
 def experiment(book,records,demand,baseline,proposal,reason,intervention,servicing_share,
-               annual_shifts,gates,runs=20,seed=42):
+               annual_shifts,gates,runs=20,seed=42,*,_arrivals=generate,_queue_engine=simulate):
     records=list(records)
     cases=validate_linked(book,records)
     d=demand_from(demand)
@@ -62,20 +62,20 @@ def experiment(book,records,demand,baseline,proposal,reason,intervention,servici
                 n+=int(fallback and u<(cfg.support_reach if support else cfg.reach))
             attempted[skill]=n
             rates[skill]=servicing_share[skill]*result["all"]["avoided_contacts"]/contacts[skill]
-        full=generate(d,seed+200000+i)
+        full=_arrivals(d,seed+200000+i)
         rng=random.Random(seed+400000+i)
         reduced=[e for e in full if rng.random()>=rates[e[2]]]
         offered={s:sum(e[2]==s for e in full) for s in SKILLS}
         diverted={s:offered[s]-sum(e[2]==s for e in reduced) for s in SKILLS}
         review_minutes=sum(attempted[s]/contacts[s]*servicing_share[s]*offered[s]*cfg.review_minutes for s in SKILLS)
         review_cost=review_minutes*d["hourly_cost"]/60*annual_shifts
-        baseline_result=simulate(full,rosters["baseline"],d)
+        baseline_result=_queue_engine(full,rosters["baseline"],d)
         base_cost=baseline_result["overall"]["staff_cost"]*annual_shifts
         transfers.append({s:rates[s] for s in SKILLS})
         for name in names:
             digital=name in ("digital_only","combined")
             roster=rosters["proposal"] if name in ("roster_only","combined") else rosters["baseline"]
-            r=simulate(reduced if digital else full,roster,d)
+            r=_queue_engine(reduced if digital else full,roster,d)
             cost=r["overall"]["staff_cost"]*annual_shifts+(cfg.investment+cfg.monthly_cost*12+review_cost if digital else 0)
             row={"annual_cost":cost,"annual_cost_change":cost-base_cost,
                  "annual_review_cost":review_cost if digital else 0,

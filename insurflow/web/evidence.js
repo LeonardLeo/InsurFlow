@@ -13,7 +13,7 @@ function priorityPanel(){
    const chart=svgEl("svg",{viewBox:"0 0 200 7",role:"img","aria-label":num(x.contact_minutes)+" handling minutes"});
    chart.append(svgEl("rect",{x:0,y:0,width:200,height:7,rx:3,fill:"#dbe2e9"}),svgEl("rect",{x:0,y:0,width:x.contact_minutes/max*200,height:7,rx:3,fill:"#42657d"}));copy.append(chart);
    item.append(copy);const action=node("button",x.model_available?"Investigate "+label(x.reason):"Review instrumentation","action");
-   action.type="button";action.addEventListener("click",()=>{if(x.model_available){$("reason").value=x.reason;custom=false;load("decisions");}else load("diagnosis");});item.append(action);list.append(item);
+   action.type="button";action.addEventListener("click",()=>{if(x.model_available){$("reason").value=x.reason;custom=false;workspacePreferences.set("decisions","group:evidence");load("decisions");}else load("diagnosis");});item.append(action);list.append(item);
  }
  p.append(node("p","Dataset "+d.dataset_id.slice(0,12)+" · "+d.ranking_rule,"note"));
  }).catch(err=>{list.textContent="Priorities unavailable: "+err.message;});

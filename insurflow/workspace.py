@@ -29,6 +29,7 @@ from .workforce import compare as compare_workforce
 from .connected_workforce import experiment as connected_workforce, example_inputs
 from .investigation import build as build_investigation, assess as assess_investigation, template as investigation_template
 from .decision_record import review as review_investigation, bundle as decision_bundle, html_brief
+from .plan_sensitivity import assess_sensitivity
 from .roster_search import search as roster_search
 from .computation import CalculationCache,CalculationBusy
 from .http_input import read_object,content_length
@@ -118,7 +119,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
         def do_POST(self):
             u=urlsplit(self.path)
             try:
-                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review","/api/workforce","/api/connected-workforce","/api/investigation-plan","/api/investigation-pilot","/api/investigation-review","/api/roster-search"):
+                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review","/api/workforce","/api/connected-workforce","/api/investigation-plan","/api/investigation-pilot","/api/investigation-review","/api/roster-search","/api/plan-sensitivity"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
                 if self.headers.get_all("Host",[]) not in ([host] for host in self.allowed_hosts()):
@@ -148,7 +149,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if access:
                         access.logout(self.token())
                     return self.json_response(200,{"status":"signed_out"},(("Set-Cookie","insurflow_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"),))
-                action="review" if u.path in ("/api/review","/api/investigation-review") else "model" if u.path in ("/api/stress-search","/api/contract-preview","/api/workforce","/api/connected-workforce","/api/roster-search") or (u.path in ("/api/investment-evidence","/api/pilot-observations","/api/investigation-plan","/api/investigation-pilot") and "evidence_id" not in q) else "record"
+                action="review" if u.path in ("/api/review","/api/investigation-review") else "model" if u.path in ("/api/stress-search","/api/contract-preview","/api/workforce","/api/connected-workforce","/api/roster-search","/api/plan-sensitivity") or (u.path in ("/api/investment-evidence","/api/pilot-observations","/api/investigation-plan","/api/investigation-pilot") and "evidence_id" not in q) else "record"
                 identity=self.authorise(action)
                 if identity is None:
                     return
@@ -171,6 +172,13 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     result["evidence_id"]=fingerprint(result)
                     entry=self.record("review",result,identity)
                     return self.json_response(201,{**result,"audit":entry})
+                if u.path=="/api/plan-sensitivity":
+                    if set(q)!={"investigation_id","scenario"} or type(q["investigation_id"]) is not int or q["investigation_id"]<1:
+                        raise ValueError("Invalid recorded plan sensitivity request")
+                    plan=audit.get(dataset_id,"investigation",q["investigation_id"])
+                    result=calculations.calculate("plan-sensitivity",{"evidence_id":plan["evidence_id"],"scenario":q["scenario"]},lambda x:assess_sensitivity(book,records,plan,x["scenario"]))
+                    if self.authorise("model") is None:return
+                    return self.json_response(200,result)
                 if u.path=="/api/roster-search":
                     if set(q)!={"inputs","strategy","stress","budget"}:
                         raise ValueError("Invalid roster search request")
