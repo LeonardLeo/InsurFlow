@@ -4,7 +4,7 @@ function composeOverview(c){
  if(!findings||!monitor||!priority)return;
  const review=node("div",null,"executive-review");
  const left=node("div",null,"executive-trends"),charts=[...c.children].filter(e=>e.classList.contains("visual"));
- c.insertBefore(review,findings);left.append(monitor,...charts);review.append(findings,left,priority);
+ c.insertBefore(review,findings);left.append(monitor,...charts);review.append(findings,priority,left);
 }
 function contractPanel(){
  const p=node("section",null,"panel contract-panel"),out=node("div"),status=node("p",null,"note");
