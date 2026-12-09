@@ -13,6 +13,15 @@ from insurflow.evidence import fingerprint
 
 PASSWORD="synthetic-browser-test-42"
 
+def navigate(page,view):
+    selector=page.locator("#mobile-workspace")
+    if selector.is_visible():
+        selector.select_option(view)
+        expect(selector).to_have_value(view)
+    else:
+        page.locator('button[data-view="'+view+'"]').click()
+
+
 def login(page,base,role):
     page.goto(base)
     expect(page.get_by_role("heading",name="Sign in",exact=True)).to_be_visible()
@@ -45,13 +54,13 @@ def test_authenticated_workflow():
                 page.screenshot(path=str(out/"secure-login-desktop.png"))
                 assert page.request.get(base+"/api/overview").status==401
                 login(page,base,"analyst")
-                page.locator('button[data-view="joint"]').click()
+                navigate(page,"joint")
                 expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
                 page.get_by_role("button",name="Preview investment evidence").click()
                 expect(page.locator("#investment-evidence-result")).to_have_attribute("data-state","loaded",timeout=30000)
                 page.get_by_role("button",name="Record investment case").click()
                 expect(page.locator(".investment-evidence [role=status]")).to_contain_text("Recorded investment #",timeout=30000)
-                page.locator('button[data-view="investigation"]').click()
+                navigate(page,"investigation")
                 expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
                 page.locator(".investigation-priority").locator("button").first.click()
                 page.get_by_role("button",name="Run planning and stress tests").click()
@@ -65,7 +74,7 @@ def test_authenticated_workflow():
                 expect(page.locator("#investigation-pilot-result")).to_have_attribute("data-state","loaded",timeout=30000)
                 page.get_by_role("button",name="Record investigation pilot").click()
                 expect(page.locator(".investigation-body [role=status]")).to_contain_text("Recorded pilot #",timeout=30000)
-                page.locator('button[data-view="integration"]').click()
+                navigate(page,"integration")
                 expect(page.get_by_role("heading",name="Active registry snapshot")).to_be_visible()
                 expect(page.locator(".registry-panel")).to_contain_text(revision)
                 expect(page.get_by_role("button",name="Export audit checkpoint")).to_be_visible()
@@ -81,7 +90,7 @@ def test_authenticated_workflow():
                 expect(page.get_by_role("heading",name="Sign in",exact=True)).to_be_visible()
                 assert page.request.get(base+"/api/overview").status==401
                 login(page,base,"reviewer")
-                page.locator('button[data-view="verification"]').click()
+                navigate(page,"verification")
                 expect(page.get_by_role("button",name="Record independent review")).to_be_enabled(timeout=30000)
                 expect(page.get_by_role("button",name="Record pilot evidence")).to_be_disabled()
                 page.locator("#review-note").fill("Review required before any operational use.")
@@ -89,7 +98,7 @@ def test_authenticated_workflow():
                 expect(page.locator(".review-panel [role=status]")).to_contain_text("Recorded review #",timeout=30000)
                 expect(page.locator(".review-panel")).to_contain_text("reviewer / reviewer")
                 page.screenshot(path=str(out/"secure-review-desktop.png"),full_page=True)
-                page.locator('button[data-view="investigation"]').click()
+                navigate(page,"investigation")
                 page.get_by_role("button",name="Open recorded investigation").click()
                 expect(page.get_by_role("button",name="Record guided review")).to_be_enabled(timeout=30000)
                 expect(page.get_by_role("button",name="Record investigation pilot")).to_be_disabled()
@@ -112,15 +121,15 @@ def test_authenticated_workflow():
                 page.set_viewport_size({"width":390,"height":844})
                 page.screenshot(path=str(out/"secure-login-mobile.png"))
                 login(page,base,"viewer")
-                page.locator('button[data-view="integration"]').click()
+                navigate(page,"integration")
                 expect(page.get_by_role("button",name="Run reconciliation")).to_be_disabled()
                 expect(page.get_by_role("heading",name="Investigation integrity")).to_be_visible()
                 assert page.request.post(base+"/api/incident",data={"fault":"healthy"},headers={"Origin":base}).status==403
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.screenshot(path=str(out/"secure-viewer-mobile.png"),full_page=True)
-                page.locator('button[data-view="staffing"]').click()
+                navigate(page,"staffing")
                 expect(page.get_by_role("button",name="Compare intraday rosters")).to_be_disabled()
-                page.locator('button[data-view="investigation"]').click()
+                navigate(page,"investigation")
                 page.get_by_role("button",name="Open recorded investigation").click()
                 expect(page.locator(".guided-review-panel")).to_contain_text("Review state: needs work",timeout=30000)
                 expect(page.get_by_role("button",name="Record guided review")).to_have_count(0)

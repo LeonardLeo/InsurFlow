@@ -1,8 +1,8 @@
-# InsurFlow (working name)
+# InsurFlow
 
-Policy servicing decisions can affect both operating costs and the quality of customer support. InsurFlow explores how an insurer could compare those effects before changing a workflow.
+InsurFlow is a servicing investment-evidence workbench for personal-lines insurance. It examines whether an operational change warrants further investigation by comparing technology expenditure, workforce consequences and customer outcomes. It uses a fictional insurance book and deliberately preserves adverse results.
 
-Start with **Guided investigation** in the workspace. It ranks recorded workload, lets you design a connected technology and roster intervention, tests the selected strategy under four conditions, and records separately supplied product-specific pilot evidence. The nine specialist workspaces remain available for deeper exploration.
+For a five-minute executive walkthrough, generate the [decision story](docs/commercial-validation.md#executive-demonstration): `python -m insurflow.demo --story --output executive-story.json --html executive-story.html`. Open the HTML file in a browser. For interactive analysis, start with **Guided investigation** in the workspace. It ranks recorded workload, lets you design a connected technology and roster intervention, tests the selected strategy under four conditions, and records separately supplied product-specific pilot evidence. The nine specialist workspaces remain available for deeper exploration.
 
 InsurFlow is a local insurance operations research prototype that links a fictional insurance book to servicing journeys, decision simulations, capacity planning and controlled verification. It is not a Hastings product, a Guidewire integration, or a compliance assessment.
 
@@ -167,3 +167,7 @@ The workforce scheduler is cross-checked against a separately written integer-mi
 ### Bounded calculation reuse
 
 Guided planning and roster search reuse deterministic calculations within one fixed synthetic workspace. Identical concurrent requests share one computation; distinct work is bounded, and recording continues to require a valid session and audit transaction. Compare uncached and cached execution with `python -m insurflow.workload_benchmark --compare --output authenticated-workload.json`. See [calculation cache boundaries](docs/calculation-cache.md).
+
+## Commercial evaluation
+
+Guidewire analytics, Celonis process intelligence and workforce platforms such as NiCE already cover overlapping capabilities. InsurFlow's focused decision workflow is a hypothesis to evaluate against approved existing tools, not a claim of superiority. The [commercial evaluation protocol](docs/commercial-validation.md) specifies a prospective paired usability exercise and independent evidence requirements. No evaluation has been conducted with insurer staff or real records.
