@@ -66,7 +66,12 @@ def audit_exports(browser,axe,results,output):
             assert regions.count()==page.locator("table").count()
             names=regions.evaluate_all("els=>els.map(e=>e.getAttribute('aria-label'))")
             assert len(names)==len(set(names)) and all(names)
+            # Capture the unscrolled reading state before focus and animated keyboard input.
+            assert regions.evaluate_all("els=>els.every(e=>e.scrollLeft===0)"),name
+            page.screenshot(path=str(output/(name+"-"+size+".png")),full_page=True)
+            results[-1]["initial_table_scroll_offsets"]=regions.evaluate_all("els=>els.map(e=>e.scrollLeft)")
             contrast=[]
+            keyboard_scrolled=0
             for region in regions.all():
                 assert region.locator("caption").inner_text()==region.get_attribute("aria-label")
                 # Check explicit colours including clipped cells and short values.
@@ -83,15 +88,15 @@ def audit_exports(browser,axe,results,output):
                 assert region.locator("thead th:not([scope=col])").count()==0
                 region.focus();expect(region).to_be_focused()
                 if size=="mobile" and region.evaluate("e=>e.scrollWidth>e.clientWidth"):
-                    region.evaluate("e=>e.scrollLeft=0")
+                    assert region.evaluate("e=>e.scrollLeft===0"),name
                     page.keyboard.press("ArrowRight")
                     page.wait_for_function("e=>e.scrollLeft>0",arg=region.element_handle(),timeout=3000)
-                    region.evaluate("e=>e.scrollLeft=0")
+                    keyboard_scrolled+=1
+            results[-1]["keyboard_scrolled_regions"]=keyboard_scrolled
             results[-1]["explicit_cell_contrast"]={"cells":len(contrast),"minimum_ratio":min(contrast)}
             if size=="mobile":
                 assert page.locator(".report-scroll-hint:visible").count()==regions.count()
             else:assert page.locator(".report-scroll-hint:visible").count()==0
-            page.screenshot(path=str(output/(name+"-"+size+".png")),full_page=True)
             page.close()
 
 def audit(page,name,results):
