@@ -268,6 +268,8 @@ def test_workspaces(base_url):
             page.evaluate("window.scrollTo(0,0)")
             page.screenshot(path=str(output/f"{name}-workforce.png"),full_page=True)
             page.locator(".workforce-results").screenshot(path=str(output/f"{name}-workforce-results.png"))
+            expect(page.locator(".roster-settings")).not_to_have_attribute("open","")
+            page.get_by_text("Edit demand, rosters and thresholds",exact=True).click()
             proposal=page.locator(".roster-editor").nth(1)
             proposal.get_by_role("button",name="Add team").click()
             expect(proposal.locator(".roster-row")).to_have_count(4)

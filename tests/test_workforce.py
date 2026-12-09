@@ -55,6 +55,8 @@ class WorkforceTests(unittest.TestCase):
             self.assertEqual(sum(v[k] for v in r["skills"].values()),r["overall"][k])
             self.assertEqual(sum(v[k] for v in r["intervals"]),r["overall"][k])
         self.assertEqual(r["overall"]["served"]+r["overall"]["abandoned"],480)
+        self.assertEqual(sum(t["served"] for t in r["teams"]),r["overall"]["served"])
+        self.assertAlmostEqual(sum(t["paid_minutes"] for t in r["teams"]),r["overall"]["paid_minutes"])
         self.assertLessEqual(r["overall"]["utilisation"],1+1e-12)
     def test_staggered_coverage_conserves_scheduled_minutes(self):
         a,b=(planned_coverage(teams(self.f[k])) for k in ("baseline","proposal"))
@@ -67,6 +69,7 @@ class WorkforceTests(unittest.TestCase):
         r=compare(**self.f,runs=3)
         self.assertEqual(r["options"]["baseline"],r["options"]["proposal"])
         self.assertEqual(r["paired_change"]["staff_cost"]["p95"],0)
+        self.assertTrue(all(v["p95"]==0 and v["p05"]==0 for v in r["paired_change"].values()))
         self.assertEqual(r["report_id"],fingerprint({k:v for k,v in r.items() if k!="report_id"}))
         self.assertEqual(r,compare(**self.f,runs=3))
     def test_zero_demand_not_pass(self):

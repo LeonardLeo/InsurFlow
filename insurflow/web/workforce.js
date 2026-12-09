@@ -3,15 +3,17 @@ const rosterDefault=()=>[{skill:"home",count:4,start:0,end:480,break_start:180,b
 function rosterProposal(){const a=rosterDefault();a[1].break_start=210;a[1].break_end=240;a[2].break_start=240;a[2].break_end=270;return a;}
 const shiftTime=m=>String(8+Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
 function rosterEditor(name,initial){
- const section=node("section",null,"roster-editor"),rows=node("div",null,"roster-rows"),add=node("button","Add team","secondary-action");
+ const section=node("section",null,"roster-editor"),rows=node("div",null,"roster-rows"),add=node("button","Add team","secondary-action");let nextTeam=0;
  section.append(node("h3",name),rows,add);add.type="button";
  function row(t){
  const r=node("div",null,"roster-row"),head=node("div",null,"roster-row-head"),remove=node("button","Remove team","secondary-action");
- const [sl,s]=fieldSelect(name.toLowerCase()+"-skill-"+Math.random().toString(36).slice(2),"Skill",[["home","Home"],["motor","Motor"],["flex","Flexible"]]);s.value=t.skill;
+ const [sl,s]=fieldSelect(name.toLowerCase().replaceAll(" ","-")+"-skill-"+(++nextTeam),"Skill",[["home","Home"],["motor","Motor"],["flex","Flexible"]]);s.value=t.skill;
  remove.type="button";head.append(sl,remove);r.append(head);s.dataset.field="skill";
  const fields=node("div",null,"roster-fields");
- for(const [k,l,min,max] of [["count","Agents",1,40],["start","Start minute",0,479],["end","End minute",1,480],["break_start","Break from",0,480],["break_end","Break to",0,480]]){
-  const [label,input]=fieldNumber(l,t[k],min,max,1);input.dataset.field=k;fields.append(label);
+ for(const [k,l,min,max] of [["count","Agents",1,40],["start","Start",0,479],["end","End",1,480],["break_start","Break from",0,480],["break_end","Break to",0,480]]){
+  const [label,input]=fieldNumber(l,t[k],min,max,1);input.dataset.field=k;
+  if(k!=="count"){input.type="time";input.value=shiftTime(t[k]);input.min=shiftTime(min);input.max=shiftTime(max);input.step=60;}
+  fields.append(label);
  }
  r.append(fields);rows.append(r);
  remove.addEventListener("click",()=>{r.remove();refresh();section.dispatchEvent(new Event("input",{bubbles:true}));});
@@ -19,7 +21,7 @@ function rosterEditor(name,initial){
  }
  function refresh(){add.disabled=rows.children.length>=6;for(const b of rows.querySelectorAll(".roster-row-head button"))b.disabled=rows.children.length<=1;}
  initial.forEach(row);add.addEventListener("click",()=>{row({skill:"flex",count:1,start:0,end:480,break_start:180,break_end:210});section.dispatchEvent(new Event("input",{bubbles:true}));});
- return {element:section,read:()=>[...rows.children].map(r=>Object.fromEntries([...r.querySelectorAll("[data-field]")].map(i=>[i.dataset.field,i.dataset.field==="skill"?i.value:Number(i.value)]))),reset:()=>refresh()};
+ return {element:section,read:()=>[...rows.children].map(r=>Object.fromEntries([...r.querySelectorAll("[data-field]")].map(i=>[i.dataset.field,i.dataset.field==="skill"?i.value:i.type==="time"?(Number(i.value.slice(0,2))-8)*60+Number(i.value.slice(3)):Number(i.value)]))),reset:()=>refresh()};
 }
 function rosterTimeline(roster){
  const chart=node("div",null,"roster-timeline"),axis=node("div",null,"roster-axis");
@@ -38,6 +40,8 @@ function workforceResults(d){
  const comparison=node("div",null,"workforce-comparison");
  for(const [name,o] of Object.entries(d.options)){const section=node("section",null,"roster-result");section.append(node("h3",label(name)),rosterTimeline(o.roster),node("p","Mean paid hours "+num(o.overall.paid_minutes.mean/60)+" · Mean cost "+moneyExact(o.overall.staff_cost.mean),"note"));comparison.append(section);}
  out.append(comparison);
+ const changes=d.paired_change;out.append(plot("Paired changes in service and abandonment (pp)",[["Service level",changes.service_level_pp?.mean,changes.service_level_pp?.p05,changes.service_level_pp?.p95],["Abandonment",changes.abandonment_rate_pp?.mean,changes.abandonment_rate_pp?.p05,changes.abandonment_rate_pp?.p95]],pp,true));
+ const teamDetails=node("details",null,"workforce-team-detail");teamDetails.append(node("summary","Inspect team workload and paid time"),table("Proposed teams",["Team","Mean served","Mean paid hours","Mean utilisation","Missed breaks (min)"],b.teams.map(t=>[t.group+" / "+label(t.team.skill),num(t.served.mean),num(t.paid_minutes.mean/60),pct(t.utilisation.mean),num(t.missed_break_minutes.mean)])));out.append(teamDetails);
  const skill=node("div",null,"skill-grid");
  for(const k of ["home","motor"]){const p=node("article",null,"skill-card"),x=a.skills[k],y=b.skills[k];p.append(node("h3",label(k)),node("p","Mean service level","note"),node("strong",pct(x.service_level?.mean)+" → "+pct(y.service_level?.mean)),node("p","Mean abandonment: "+pct(x.abandonment_rate?.mean)+" → "+pct(y.abandonment_rate?.mean),"note"));skill.append(p);}out.append(skill);
  const heat=node("section",null,"interval-report");heat.append(node("h3","Half-hour demand and service"),node("p","Service shading uses the proposal mean; labels give exact values. Contacts are assigned to their arrival interval.","note"));
@@ -56,7 +60,7 @@ function workforceResults(d){
 function workforcePanel(){
  const p=node("section",null,"panel workforce-panel"),form=node("form"),demandFields=node("div",null,"assumption-grid"),gatesFields=node("div",null,"assumption-grid"),out=node("div"),status=node("p",null,"note");
  out.id="workforce-result";status.setAttribute("role","status");
- p.append(node("div","INTRADAY WORKFORCE","eyebrow"),node("h2","Design and compare team rosters"),node("p","Compare the same contacts under two staffing plans. Shift times are minutes after 08:00; 480 is 16:00. Equal break start and end means no scheduled break.","note"));
+ p.append(node("div","INTRADAY WORKFORCE","eyebrow"),node("h2","Design and compare team rosters"),node("p","Compare the same contacts under two staffing plans. The operating day is 08:00–16:00. Equal break start and end means no scheduled break.","note"));
  const demand={},gates={};
  for(const [k,l,v,min,max,step] of [["contacts","Daily contacts",480,0,1500,1],["home_share","Home share (0–1)",.6,0,1,.01],["home_handle","Home handling minutes",12,.1,120,.1],["motor_handle","Motor handling minutes",8,.1,120,.1],["patience","Mean patience minutes",8,.1,120,.1],["target","Answer target minutes",2,0,120,.1],["hourly_cost","Hourly cost (£)",20,0,500,.1]]){
   const [label,input]=fieldNumber(l,v,min,max,step);demand[k]=input;demandFields.append(label);
@@ -67,12 +71,13 @@ function workforcePanel(){
   const [label,input]=fieldNumber(l,v,min,max,step);gates[k]=input;gatesFields.append(label);
  }
  const run=node("button","Compare intraday rosters","action");run.type="submit";
- form.append(node("h3","Demand and handling assumptions"),demandFields,pair,node("h3","Decision thresholds"),gatesFields,run);p.append(form,status,out);
+ const settings=node("details",null,"roster-settings");settings.open=true;settings.append(node("summary","Edit demand, rosters and thresholds"),node("h3","Demand and handling assumptions"),demandFields,pair,node("h3","Decision thresholds"),gatesFields);
+ form.append(settings,run);p.append(form,status,out);
  form.addEventListener("input",()=>{out.replaceChildren();delete out.dataset.state;status.textContent="Inputs changed. Run a new comparison.";});
  form.addEventListener("submit",async e=>{
   e.preventDefault();const body={demand:{...Object.fromEntries(Object.entries(demand).map(([k,i])=>[k,Number(i.value)])),profile:profile.value},baseline:baseline.read(),proposal:proposal.read(),gates:Object.fromEntries(Object.entries(gates).map(([k,i])=>[k,Number(i.value)]))};
   const controls=[...form.querySelectorAll("input,select,button")],states=controls.map(i=>i.disabled);controls.forEach(i=>i.disabled=true);delete out.dataset.state;out.replaceChildren();status.textContent="Comparing the same generated arrivals across both rosters…";
-  try{const r=await evidenceRequest("/api/workforce",body);out.append(workforceResults(r));out.dataset.state="loaded";status.textContent="20 paired simulation runs complete. No staffing change authorised.";}
+  try{const r=await evidenceRequest("/api/workforce",body);out.append(workforceResults(r));out.dataset.state="loaded";settings.open=false;status.textContent="20 paired simulation runs complete. No staffing change authorised.";}
   catch(err){status.textContent=err.message;out.dataset.state="error";}
   finally{controls.forEach((i,n)=>i.disabled=states[n]);baseline.reset();proposal.reset();applyRole();}
  });

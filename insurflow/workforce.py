@@ -80,8 +80,8 @@ def simulate(events,roster,d):
     Calls may finish after break/shift begins. No new calls during scheduled
     breaks or after shift end. Missed break minutes are paid, not recovered.
     """
-    agents=[{"team":t,"free":t.start,"busy":0.0,"missed":0.0,"overtime":0.0}
-            for t in roster for _ in range(t.count)]
+    agents=[{"team":t,"group":group,"free":t.start,"busy":0.0,"missed":0.0,"overtime":0.0,"served":0}
+            for group,t in enumerate(roster) for _ in range(t.count)]
     counts={s:{"offered":0,"served":0,"abandoned":0,"within":0,"waits":[]} for s in SKILLS}
     bins=[{"minute":m,"offered":0,"served":0,"abandoned":0,"within":0} for m in range(0,HORIZON,BAND)]
     for arrival,identifier,skill,duration,patience in sorted(events):
@@ -105,7 +105,7 @@ def simulate(events,roster,d):
         a["free"]=finish
         a["missed"]+=max(0,min(finish,t.break_end)-max(start,t.break_start))
         a["overtime"]+=max(0,finish-t.end)
-        a["busy"]+=duration
+        a["busy"]+=duration;a["served"]+=1
         c["served"]+=1;b["served"]+=1;c["waits"].append(start-arrival)
         if start-arrival<=d["target"]:c["within"]+=1;b["within"]+=1
     def metrics(c):
@@ -116,7 +116,17 @@ def simulate(events,roster,d):
     scheduled=sum(t.count*(t.end-t.start-(t.break_end-t.break_start)) for t in roster)
     overtime=sum(a["overtime"] for a in agents);missed=sum(a["missed"] for a in agents)
     total_paid=scheduled+overtime+missed
-    return {"overall":metrics(overall)|{"mean_served_wait":mean([v for c in counts.values() for v in c["waits"]]) if overall["served"] else None,
+    group_results=[]
+    for i,t in enumerate(roster):
+        group=[a for a in agents if a["group"]==i]
+        scheduled_group=t.count*(t.end-t.start-(t.break_end-t.break_start))
+        overtime_group=sum(a["overtime"] for a in group)
+        missed_group=sum(a["missed"] for a in group)
+        paid_group=scheduled_group+overtime_group+missed_group
+        group_results.append({"served":sum(a["served"] for a in group),"paid_minutes":paid_group,
+                              "missed_break_minutes":missed_group,"overtime_minutes":overtime_group,
+                              "utilisation":sum(a["busy"] for a in group)/paid_group})
+    return {"teams":group_results,"overall":metrics(overall)|{"mean_served_wait":mean([v for c in counts.values() for v in c["waits"]]) if overall["served"] else None,
                   "scheduled_minutes":scheduled,"overtime_minutes":overtime,"missed_break_minutes":missed,
                   "paid_minutes":total_paid,"staff_cost":total_paid*d["hourly_cost"]/60,
                   "utilisation":sum(a["busy"] for a in agents)/total_paid},
@@ -150,8 +160,14 @@ def compare(demand,baseline,proposal,gates,runs=20,seed=42):
         options[name]={"roster":[asdict(t) for t in rosters[name]],"overall":summary([r["overall"] for r in rows]),
                        "skills":{s:summary([r["skills"][s] for r in rows]) for s in SKILLS},
                        "intervals":[{"minute":m,**summary([r["intervals"][i] for r in rows])} for i,m in enumerate(range(0,HORIZON,BAND))],
-                       "coverage":planned_coverage(rosters[name])}
-    paired=summary([{"staff_cost":b["overall"]["staff_cost"]-a["overall"]["staff_cost"]} for a,b in zip(samples["baseline"],samples["proposal"])])
+                       "coverage":planned_coverage(rosters[name]),"teams":[{"group":i+1,"team":asdict(t),**summary([r["teams"][i] for r in rows])} for i,t in enumerate(rosters[name])]}
+    def paired_changes(a,b):
+        a,b=a["overall"],b["overall"]
+        result={k:b[k]-a[k] for k in ("staff_cost","paid_minutes","overtime_minutes","missed_break_minutes","served")}
+        for k in ("service_level","abandonment_rate"):
+            result[k+"_pp"]=100*(b[k]-a[k]) if a[k] is not None and b[k] is not None else None
+        return result
+    paired=summary([paired_changes(a,b) for a,b in zip(samples["baseline"],samples["proposal"])])
     p=options["proposal"]
     checks={}
     for s in ("overall",*SKILLS):
