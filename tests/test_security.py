@@ -301,6 +301,10 @@ class SecureWorkspaceTests(unittest.TestCase):
         from insurflow.investigation import build
         x=example_inputs();x["demand"]["contacts"]=37
         req={"inputs":x,"strategy":"combined","stress":.2}
+        from insurflow.lifecycle import generate_book
+        from insurflow.linked import generate_linked
+        b=generate_book(1000);r=generate_linked(b,1000)
+        expected=build(b,r,**req,runs=20,seed=42)["evidence_id"]
         entered=threading.Event();release=threading.Event()
         token=self.access.login("analyst",PASSWORD)
         before,_=self.request("/api/audit-integrity",role="viewer")
@@ -310,7 +314,7 @@ class SecureWorkspaceTests(unittest.TestCase):
             return build(*args,**kw)
         with patch("insurflow.workspace.build_investigation",side_effect=blocked):
             with ThreadPoolExecutor(max_workers=1) as pool:
-                pending=pool.submit(self.request,"/api/investigation-plan",{**req,"evidence_id":"0"*64},token=token,expected=401)
+                pending=pool.submit(self.request,"/api/investigation-plan",{**req,"evidence_id":expected},token=token,expected=401)
                 try:
                     self.assertTrue(entered.wait(5))
                     self.request("/api/logout",{},token=token)

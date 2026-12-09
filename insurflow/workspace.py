@@ -31,6 +31,7 @@ from .investigation import build as build_investigation, assess as assess_invest
 from .decision_record import review as review_investigation, bundle as decision_bundle, html_brief
 from .roster_search import search as roster_search
 from .computation import CalculationCache,CalculationBusy
+from .http_input import read_object,content_length
 from .portfolio import joint_experiment
 from .scenario import Intervention
 from .ledger import report as ledger_report
@@ -118,21 +119,19 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review","/api/workforce","/api/connected-workforce","/api/investigation-plan","/api/investigation-pilot","/api/investigation-review","/api/roster-search"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
-                if access and self.headers.get_all("Host") not in ([host] for host in self.allowed_hosts()):
+                if self.headers.get_all("Host",[]) not in ([host] for host in self.allowed_hosts()):
                     return self.json_response(403,{"error":"Host rejected"})
                 origin=self.headers.get("Origin")
                 allowed_origins={"http://127.0.0.1:"+str(self.server.server_port),
                                  "http://localhost:"+str(self.server.server_port)}
-                if (access and (origin not in allowed_origins or len(self.headers.get_all("Origin",[]))!=1)) or (origin and origin not in allowed_origins):
+                if len(self.headers.get_all("Origin",[]))>1 or (access and origin not in allowed_origins) or (origin is not None and origin not in allowed_origins):
                     return self.send_payload(403,b'{"error":"Origin rejected"}',"application/json")
                 if self.headers.get_content_type()!="application/json":
                     raise ValueError("Expected JSON request")
-                size=int(self.headers.get("Content-Length","0"))
-                if not 1<=size<=(1000000 if u.path in ("/api/pilot-observations","/api/investigation-pilot") else 8192):
-                    raise ValueError("Invalid request size")
-                q=json.loads(self.rfile.read(size))
-                if not isinstance(q,dict):
-                    raise ValueError("Expected JSON object")
+                size=content_length(self.headers,1000000 if u.path in ("/api/pilot-observations","/api/investigation-pilot") else 8192)
+                raw=self.rfile.read(size)
+                if len(raw)!=size:raise ValueError("Incomplete request body")
+                q=read_object(raw)
                 if u.path=="/api/login":
                     if not access or set(q)!={"username","password"}:
                         raise ValueError("Invalid login request")
@@ -290,7 +289,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 self.json_response(503,{"error":"Evidence store unavailable"})
         def get_report(self):
             u=urlsplit(self.path)
-            if access and self.headers.get("Host") not in self.allowed_hosts():
+            if self.headers.get_all("Host",[]) not in ([host] for host in self.allowed_hosts()):
                 return self.json_response(403,{"error":"Host rejected"})
             if u.path=="/api/session":
                 return self.json_response(200,{"secure":bool(access),"identity":self.identity()})

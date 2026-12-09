@@ -389,3 +389,24 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(brief["plan"],plan)
         self.assertEqual(brief["bundle_id"],fingerprint({k:v for k,v in brief.items() if k!="bundle_id"}))
         self.assertEqual(brief["status"],"review_pending")
+    def test_demo_loopback_host_and_strict_http_body(self):
+        from http.client import HTTPConnection
+        port=self.server.server_port
+        def raw(method,path,body,headers):
+            c=HTTPConnection("127.0.0.1",port,timeout=10)
+            try:
+                c.putrequest(method,path,skip_host=True)
+                for k,v in headers:c.putheader(k,v)
+                c.endheaders(body)
+                r=c.getresponse();r.read();return r.status
+            finally:c.close()
+        host=("Host","127.0.0.1:"+str(port))
+        ct=("Content-Type","application/json")
+        self.assertEqual(raw("GET","/api/overview",None,[("Host","untrusted.example")]),403)
+        self.assertEqual(raw("GET","/api/overview",None,[host,host]),403)
+        body=b'{"fault":"healthy","fault":"duplicate"}'
+        headers=[host,ct,("Content-Length",str(len(body)))]
+        self.assertEqual(raw("POST","/api/incident",body,headers),422)
+        self.assertEqual(raw("POST","/api/incident",body,headers+[headers[-1]]),422)
+        self.assertEqual(raw("POST","/api/incident",body,headers+[("Transfer-Encoding","chunked")]),422)
+        self.assertEqual(raw("POST","/api/incident",body,headers+[("Origin",self.base),("Origin",self.base)]),403)
