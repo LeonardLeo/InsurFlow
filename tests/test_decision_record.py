@@ -134,3 +134,31 @@ class DecisionRecordTests(unittest.TestCase):
             with store.db:store.db.execute("UPDATE investigations SET status='changed'")
             with self.assertRaises(AuditIntegrityError):store.decision_snapshot(self.plan["dataset_id"])
         finally:store.close()
+
+    def test_management_brief_and_register_share_decision_position(self):
+        from insurflow.decision_record import decision_position
+        b=bundle(self.plan,1,[],[],"analyst")
+        pos=decision_position(b)
+        html=html_brief(b)
+        self.assertIn("CURRENT DECISION POSITION",html)
+        self.assertIn(pos["state"].replace("_"," "),html)
+        for blocker in pos["blockers"]:self.assertIn(blocker.replace("_"," "),html)
+        self.assertIn("Base alternatives (conditional model)",html)
+        self.assertIn("Recorded workload by cohort",html)
+        self.assertIn(b["bundle_id"],html)
+        self.assertIn("No deployment authorised",html)
+
+    def test_register_payload_budget_fails_closed(self):
+        from insurflow.decision_register import project
+        dataset=self.plan["dataset_id"]
+        store=AuditStore()
+        try:
+            store.record(dataset,"investigation",self.plan)
+            for n in range(10):
+                store.record(dataset,"investigation_pilot",{"status":"review","investment_evidence_id":self.plan["evidence_id"],
+                             "index":n,"filler":"x"*450000})
+            row=project(store.decision_snapshot(dataset),dataset)["rows"][0]
+            self.assertEqual(row["state"],"evidence_unavailable")
+            self.assertEqual(row["blockers"],["register_byte_budget"])
+            self.assertNotIn("bundle_id",row)
+        finally:store.close()
