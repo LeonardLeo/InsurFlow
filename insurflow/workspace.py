@@ -27,6 +27,7 @@ from .incidents import investigate, FAULTS
 from .staffing import Demand, compare_staffing
 from .workforce import compare as compare_workforce
 from .connected_workforce import experiment as connected_workforce, example_inputs
+from .investigation import build as build_investigation, assess as assess_investigation, template as investigation_template
 from .portfolio import joint_experiment
 from .scenario import Intervention
 from .ledger import report as ledger_report
@@ -110,7 +111,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
         def do_POST(self):
             u=urlsplit(self.path)
             try:
-                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review","/api/workforce","/api/connected-workforce"):
+                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review","/api/workforce","/api/connected-workforce","/api/investigation-plan","/api/investigation-pilot"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
                 if access and self.headers.get_all("Host") not in ([host] for host in self.allowed_hosts()):
@@ -123,7 +124,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 if self.headers.get_content_type()!="application/json":
                     raise ValueError("Expected JSON request")
                 size=int(self.headers.get("Content-Length","0"))
-                if not 1<=size<=(1000000 if u.path=="/api/pilot-observations" else 4096):
+                if not 1<=size<=(1000000 if u.path in ("/api/pilot-observations","/api/investigation-pilot") else 8192):
                     raise ValueError("Invalid request size")
                 q=json.loads(self.rfile.read(size))
                 if not isinstance(q,dict):
@@ -142,7 +143,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if access:
                         access.logout(self.token())
                     return self.json_response(200,{"status":"signed_out"},(("Set-Cookie","insurflow_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"),))
-                action="review" if u.path=="/api/review" else "model" if u.path in ("/api/stress-search","/api/contract-preview","/api/workforce","/api/connected-workforce") or (u.path in ("/api/investment-evidence","/api/pilot-observations") and "evidence_id" not in q) else "record"
+                action="review" if u.path=="/api/review" else "model" if u.path in ("/api/stress-search","/api/contract-preview","/api/workforce","/api/connected-workforce") or (u.path in ("/api/investment-evidence","/api/pilot-observations","/api/investigation-plan","/api/investigation-pilot") and "evidence_id" not in q) else "record"
                 identity=self.authorise(action)
                 if identity is None:
                     return
@@ -165,6 +166,22 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     result["evidence_id"]=fingerprint(result)
                     entry=self.record("review",result,identity)
                     return self.json_response(201,{**result,"audit":entry})
+                if u.path in ("/api/investigation-plan","/api/investigation-pilot"):
+                    required={"inputs","strategy","stress"} if u.path=="/api/investigation-plan" else {"investigation_id","csv"}
+                    if set(q) not in (required,required|{"evidence_id"}):
+                        raise ValueError("Invalid investigation request")
+                    if u.path=="/api/investigation-plan":
+                        kind="investigation"
+                        result=build_investigation(book,records,q["inputs"],q["strategy"],q["stress"],runs=20,seed=seed)
+                    else:
+                        kind="investigation_pilot"
+                        plan=audit.get(dataset_id,"investigation",q["investigation_id"])
+                        result=assess_investigation(plan,q["csv"])
+                    if "evidence_id" not in q:
+                        return self.json_response(200,result)
+                    if result["evidence_id"]!=q["evidence_id"]:
+                        raise ValueError("Evidence changed; preview again before recording")
+                    return self.json_response(201,{**result,"audit":self.record(kind,result,identity)})
                 if u.path=="/api/connected-workforce":
                     if set(q)!=set(example_inputs()):
                         raise ValueError("Invalid connected workforce request")
@@ -267,7 +284,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     return self.json_response(422,{"error":str(exc)})
             if u.path=="/api/audit-integrity":
                 return self.json_response(200,audit.verify() if access else {"status":"unsealed_demo","limitations":["Demo history is not attributable or sealed."]})
-            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8"),"/contract-search.js":("contract-search.js","text/javascript; charset=utf-8"),"/access.js":("access.js","text/javascript; charset=utf-8"),"/rebilling.js":("rebilling.js","text/javascript; charset=utf-8"),"/workforce.js":("workforce.js","text/javascript; charset=utf-8"),"/connected-workforce.js":("connected-workforce.js","text/javascript; charset=utf-8"),"/login.js":("login.js","text/javascript; charset=utf-8")}
+            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8"),"/contract-search.js":("contract-search.js","text/javascript; charset=utf-8"),"/access.js":("access.js","text/javascript; charset=utf-8"),"/rebilling.js":("rebilling.js","text/javascript; charset=utf-8"),"/workforce.js":("workforce.js","text/javascript; charset=utf-8"),"/connected-workforce.js":("connected-workforce.js","text/javascript; charset=utf-8"),"/investigation.js":("investigation.js","text/javascript; charset=utf-8"),"/login.js":("login.js","text/javascript; charset=utf-8")}
             if u.path in assets:
                 filename,kind=assets[u.path]
                 self.send_payload(200,(ASSETS/filename).read_bytes(),kind)
@@ -401,6 +418,26 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         intervention=replace(illustrative_options()["digital_repair"],**{k:float(q[k][0]) for k in ("reach","support_reach","success","investment","monthly_cost") if k in q}))
                 except (ValueError,OverflowError) as exc:
                     status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/investigation":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if not q:
+                        payload={"priorities":priority_report,"inputs":example_inputs(),"dataset_id":dataset_id,
+                                 "history":[{"id":e["id"],"status":e["status"],"reason":e["result"]["reason"],"strategy":e["result"]["strategy"],
+                                             "evidence_id":e["result"]["evidence_id"]} for e in audit.history(dataset_id,"investigation",limit=30)]}
+                    elif set(q)=={"id"} and len(q["id"])==1:
+                        plan=audit.get(dataset_id,"investigation",int(q["id"][0]))
+                        payload={"plan":plan,"pilots":[{"id":e["id"],"result":e["result"]} for e in audit.history(dataset_id,"investigation_pilot",limit=100)
+                                if e["result"]["investment_evidence_id"]==plan["evidence_id"]]}
+                    else:raise ValueError("Invalid investigation query")
+                except (ValueError,TypeError,KeyError) as exc:status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/investigation-template":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)!={"id","scenario"} or any(len(v)!=1 for v in q.values()):raise ValueError("Invalid pilot template request")
+                    plan=audit.get(dataset_id,"investigation",int(q["id"][0]))
+                    return self.send_payload(200,investigation_template(plan,q["scenario"][0]).encode(),"text/csv; charset=utf-8")
+                except (ValueError,TypeError,KeyError) as exc:status,payload=422,{"error":str(exc)}
             elif u.path=="/api/connected-workforce-template":
                 payload=example_inputs()
             elif u.path=="/api/staffing":

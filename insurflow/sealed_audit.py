@@ -105,7 +105,7 @@ class SealedAudit(AuditStore):
         if kind=="review" and role!="reviewer" or kind!="review" and role!="analyst":
             raise ValueError("Role cannot record this investigation")
         # Single writer transaction covers chain verification, deduplication and seal.
-        if kind not in ("integration","verification","decision","investment","supplied_pilot","review"):
+        if kind not in ("integration","verification","decision","investment","supplied_pilot","investigation","investigation_pilot","review"):
             raise ValueError("Unknown investigation kind")
         if not isinstance(dataset_id,str) or not re.fullmatch(r"[0-9a-f]{64}",dataset_id):
             raise ValueError("Invalid dataset fingerprint")
@@ -118,7 +118,7 @@ class SealedAudit(AuditStore):
             self.db.execute("BEGIN IMMEDIATE")
             try:
                 head=self._verify()["head_mac"]
-                if kind in ("decision","investment","supplied_pilot","review"):
+                if kind in ("decision","investment","supplied_pilot","investigation","investigation_pilot","review"):
                     existing=self.db.execute("""SELECT i.id,i.recorded_at,s.actor,s.role,s.mac FROM investigations i JOIN evidence_seals s ON i.id=s.entry_id
                         WHERE i.dataset_id=? AND i.kind=? AND i.payload=? ORDER BY i.id LIMIT 1""",(dataset_id,kind,payload)).fetchone()
                     if existing:
@@ -136,7 +136,7 @@ class SealedAudit(AuditStore):
                 self.db.rollback()
                 raise
     def history(self,dataset_id,kind=None,limit=20):
-        if kind not in (None,"integration","verification","decision","investment","supplied_pilot","review") or type(limit) is not int or not 1<=limit<=100:
+        if kind not in (None,"integration","verification","decision","investment","supplied_pilot","investigation","investigation_pilot","review") or type(limit) is not int or not 1<=limit<=100:
             raise ValueError("Invalid history query")
         with self.lock:
             self.db.execute("BEGIN")

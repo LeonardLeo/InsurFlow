@@ -1,0 +1,73 @@
+"use strict";
+function investigationWorkbench(d){
+ const root=node("section",null,"investigation-workbench"),steps=node("div",null,"investigation-steps"),body=node("div",null,"investigation-body");
+ const names=["Discover","Design","Challenge","Verify"];
+ let stage=0,inputs=JSON.parse(JSON.stringify(d.inputs)),selected=null,plan=null,recordId=null,pilot=null,csv=null;
+ const heading=(title,description)=>{body.replaceChildren(node("div","STAGE "+(stage+1)+" / 4","eyebrow"),node("h2",title),node("p",description,"note"));};
+ const action=(title,fn,secondary=false)=>{const b=node("button",title,secondary?"secondary-action":"action");b.type="button";b.addEventListener("click",fn);return b;};
+ const error=(status,e)=>{status.textContent=e.message;status.dataset.state="error";};
+ function render(n){
+  stage=n;steps.replaceChildren();names.forEach((name,i)=>{const s=node("div",null,"investigation-step");s.dataset.active=String(i===n);s.append(node("span",String(i+1).padStart(2,"0")),node("strong",name));steps.append(s);});
+  if(n===0)discover();if(n===1)design();if(n===2)challenge();if(n===3)verify();applyRole();
+ }
+ function discover(){
+  heading("Where is the avoidable workload?","Ranked by recorded fallback handling time. This is an investigation priority, not a causal diagnosis.");
+  const grid=node("div",null,"investigation-priorities");
+  for(const item of d.priorities.priorities){
+   const card=node("article",null,"investigation-priority");card.append(node("span","PRIORITY "+item.rank,"eyebrow"),node("h3",label(item.reason)),node("strong",num(item.contact_minutes/60)+" hours"),node("p",num(item.cases)+" cases / "+num(item.policies)+" policies","note"),node("p",item.investigation,"note"));
+   if(item.model_available)card.append(action("Investigate "+label(item.reason),()=>{selected=item;inputs.reason=item.reason;plan=null;recordId=null;pilot=null;render(1);}));
+   else card.append(node("p","Instrumentation required","note"));grid.append(card);
+  }
+  body.append(grid);
+  if(d.history.length){
+   const box=node("section",null,"investigation-resume"),[l,s]=fieldSelect("resume-investigation","Recorded investigation",d.history.map(x=>[String(x.id),"#"+x.id+" / "+label(x.reason)+" / "+label(x.status)])),status=node("p",null,"note");
+   box.append(node("h3","Resume recorded work"),l,action("Open recorded investigation",async()=>{try{const r=await fetch("/api/investigation?id="+s.value),v=await r.json();if(!r.ok)throw Error(v.error);plan=v.plan;inputs=JSON.parse(JSON.stringify(plan.inputs));selected=plan.workload;recordId=Number(s.value);pilot=v.pilots[0]?.result||null;render(3);}catch(e){error(status,e);}}),status);body.append(box);
+  }
+ }
+ function design(){
+  heading("Design a response",label(selected.reason)+" / "+num(selected.contact_minutes/60)+" recorded fallback hours. Compare technology and workforce changes under four operating conditions.");
+  const form=node("form"),grid=node("div",null,"assumption-grid"),controls={};
+  const [sl,strategy]=fieldSelect("investigation-strategy","Selected strategy",[["combined","Technology and roster"],["digital_only","Technology only"],["roster_only","Roster only"]]);grid.append(sl);
+  function field(group,k,title,min,max,step){const [l,i]=fieldNumber(title,inputs[group][k],min,max,step);grid.append(l);controls[group+"."+k]=i;}
+  for(const [k,t,min,max,step] of [["contacts","Daily contacts",0,1000,1],["home_share","Home contact share",0,1,.01],["home_handle","Home handling minutes",.1,80,.1],["motor_handle","Motor handling minutes",.1,80,.1],["patience","Mean patience minutes",.1,120,.1],["target","Answer target minutes",0,120,.1],["hourly_cost","Hourly cost (£)",0,500,.1]])field("demand",k,t,min,max,step);
+  for(const [k,t,min,max,step] of [["reach","General reach",0,1,.01],["support_reach","Support cohort reach",0,1,.01],["success","Digital success",0,1,.01],["extra_failure_risk","Additional resolution risk",0,1,.001],["review_minutes","Review minutes",0,120,.1],["investment","Investment (£)",0,6000000,1],["monthly_cost","Monthly technology cost (£)",0,600000,1]])field("intervention",k,t,min,max,step);
+  for(const [k,t,min,max,step] of [["min_service","Minimum service level",0,1,.01],["max_abandonment","Maximum abandonment",0,1,.01],["max_annual_cost_change","Maximum annual cost change (£)",-100000000,100000000,1],["max_missed_break_minutes","Maximum missed break minutes",0,4800,1],["max_resolution_loss_pp","Maximum resolution loss (pp)",0,100,.1]])field("gates",k,t,min,max,step);
+  const [stressLabel,stress]=fieldNumber("Adverse scenario magnitude (0–0.5)",.2,0,.5,.01);grid.append(stressLabel);
+  const a=rosterEditor("Investigation baseline",inputs.baseline),b=rosterEditor("Investigation proposal",inputs.proposal),pair=node("div",null,"roster-editors");pair.append(a.element,b.element);
+  const settings=node("details",null,"roster-settings");settings.append(node("summary","Edit model assumptions and teams"),grid,pair);
+  const status=node("p",null,"note"),run=node("button","Run planning and stress tests","action");run.type="submit";status.setAttribute("role","status");
+  form.append(settings,node("p","Defaults: 480 daily contacts, 250 annual shifts, 50% servicing share for each product. The baseline and proposed rosters have the same headcount.","note"),run,status);body.append(form,action("Back to priorities",()=>render(0),true));
+  form.addEventListener("submit",async e=>{e.preventDefault();for(const [path,i] of Object.entries(controls)){const [g,k]=path.split(".");inputs[g][k]=Number(i.value);}inputs.baseline=a.read();inputs.proposal=b.read();const data={inputs,strategy:strategy.value,stress:Number(stress.value)};
+   run.disabled=true;status.textContent="Evaluating baseline and adverse scenarios…";
+   try{plan=await evidenceRequest("/api/investigation-plan",data);recordId=null;pilot=null;render(2);}catch(e){error(status,e);}finally{run.disabled=false;applyRole();}
+  });
+ }
+ function challenge(){
+  heading("Challenge the selected strategy","The selected strategy must meet every decision check in every scenario. A failing screen remains visible and can be recorded for further work.");
+  const verdict=node("div",null,"investigation-verdict");verdict.append(node("span","PLANNING SCREEN","eyebrow"),node("h3",label(plan.status)),node("p",label(plan.option)+" / "+label(plan.reason),"note"));body.append(verdict);
+  const grid=node("div",null,"investigation-scenarios");
+  for(const s of plan.scenarios){const o=s.report.options.find(x=>x.option===plan.strategy),m=o.metrics,card=node("article",null,"investigation-scenario"),passed=Object.values(o.checks).filter(x=>x.status==="met").length;card.append(node("h3",label(s.name)),node("strong",moneyExact(m.annual_cost_change.p95)),node("p","P95 annual expenditure change","note"),node("p","Queue service P05: "+pct(m.service_level?.p05)),node("p","Abandonment P95: "+pct(m.abandonment_rate?.p95)),node("p",passed+" / "+Object.keys(o.checks).length+" checks met","gate-status"));grid.append(card);}
+  body.append(grid);
+  const [l,s]=fieldSelect("investigation-scenario","Inspect scenario",plan.scenarios.map(x=>[x.name,label(x.name)])),detail=node("div");
+  function draw(){const checks=plan.checks.find(x=>x.scenario===s.value).checks;detail.replaceChildren(table("Decision checks",["Check","Bound","Required","Status"],Object.entries(checks).map(([k,v])=>[label(k),v.value==null?"Not available":num(v.value),num(v.threshold),label(v.status)])));}
+  s.addEventListener("change",draw);body.append(l,detail);draw();
+  const status=node("p",null,"note"),record=action("Record investigation",async()=>{record.disabled=true;try{const result=await evidenceRequest("/api/investigation-plan",{inputs:plan.inputs,strategy:plan.strategy,stress:plan.stress,evidence_id:plan.evidence_id});recordId=result.audit.id;d.history.unshift({id:recordId,reason:plan.reason,strategy:plan.strategy,status:plan.status});render(3);}catch(e){error(status,e);record.disabled=false;applyRole();}});
+  body.append(record,action("Export planning evidence",()=>exportFile("investigation-"+plan.evidence_id.slice(0,12)+".json",plan.rawEvidence),true),action("Revise design",()=>render(1),true),status,node("p",plan.limitations.join(" "),"note"));
+ }
+ function verify(){
+  heading("Verify and preserve the evidence","Recorded investigation #"+recordId+" / "+label(plan.reason)+". Supplied synthetic observations cannot clear failed planning gates.");
+  body.append(node("p","Planning: "+label(plan.status),"investigation-verdict"));
+  if(plan.strategy==="roster_only"){body.append(node("p","A digital servicing pilot cannot validate a roster-only decision. Workforce observations are required."),action("Return to priorities",()=>render(0),true));return;}
+  const [l,fixture]=fieldSelect("investigation-fixture","Synthetic benchmark fixture",[["harm","Customer outcome deterioration"],["small","Insufficient observations"],["safe","Favourable fixture"],["no_benefit","No demonstrated benefit"]]),status=node("p",null,"note"),file=node("input"),fl=node("label","Supply product-specific synthetic CSV"),results=node("div");file.type="file";file.accept=".csv";file.id="investigation-csv";fl.append(file);status.setAttribute("role","status");results.id="investigation-pilot-result";
+  body.append(l,action("Download synthetic pilot fixture",async()=>{try{const r=await fetch("/api/investigation-template?"+new URLSearchParams({id:recordId,scenario:fixture.value}));if(!r.ok)throw Error((await r.json()).error);exportFile("investigation-pilot-"+fixture.value+".csv",await r.text(),"text/csv");}catch(e){error(status,e);}},true),fl);
+  function show(){
+   results.replaceChildren(node("h3",label(pilot.decision_status)));
+   const grid=node("div",null,"investigation-scenarios");for(const [product,v] of Object.entries(pilot.products)){const c=node("article",null,"investigation-scenario");c.append(node("h3",label(product)),node("strong",label(v.evaluation.status)),node("p",num(v.observation_count)+" observations","note"));grid.append(c);}results.append(grid,node("p",pilot.limitations.join(" "),"note"));
+  }
+  const evaluate=action("Evaluate supplied pilot",async()=>{try{if(!file.files.length||file.files[0].size>600000)throw Error("Choose a synthetic CSV under 600 KB");csv=await file.files[0].text();pilot=await evidenceRequest("/api/investigation-pilot",{investigation_id:recordId,csv});show();save.disabled=false;results.dataset.state="loaded";}catch(e){error(status,e);results.dataset.state="error";}finally{applyRole();}});
+  const save=action("Record investigation pilot",async()=>{save.disabled=true;try{const r=await evidenceRequest("/api/investigation-pilot",{investigation_id:recordId,csv,evidence_id:pilot.evidence_id});status.textContent="Recorded pilot #"+r.audit.id;status.dataset.state="recorded";}catch(e){error(status,e);save.disabled=false;}finally{applyRole();}});save.disabled=true;
+  file.addEventListener("change",()=>{pilot=null;csv=null;results.replaceChildren();delete results.dataset.state;save.disabled=true;});
+  body.append(evaluate,save,results,status,action("Return to priorities",()=>render(0),true));if(pilot)show();
+ }
+ root.append(steps,body);render(0);return root;
+}
