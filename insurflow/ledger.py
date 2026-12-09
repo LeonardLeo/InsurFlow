@@ -85,7 +85,7 @@ def validate_projection(projection,book):
             raise ValueError("Term ownership mismatch")
         a,b,c=(date.fromisoformat(t[k]) for k in ("start","end","scheduled_end"))
         premium=t["premium_pence"]
-        if type(premium) is not int or premium<0 or not a<b<=c:
+        if type(premium) is not int or premium<0 or not a<b<=c or (c-a).days<12:
             raise ValueError("Invalid term")
         expected_earned[t["id"]]=premium*(b-a).days//(c-a).days
         prev=t["previous_term_id"]
@@ -99,11 +99,25 @@ def validate_projection(projection,book):
             if (not old or old["previous_term_id"] is not None or old["policy_id"]!=t["policy_id"]
                 or old["end"]!=t["start"] or old["status"]=="cancelled" or prev in successors
                 or not offer or offer["policy_id"]!=t["policy_id"] or offer["outcome"]!="accepted"
-                or t["origin"]!="accepted_renewal_projection" or t["status"]!="projected"):
+                or t["origin"]!="accepted_renewal_projection" or t["status"]!="projected"
+                or premium!=old["premium_pence"] or b!=a+timedelta(days=365) or c!=b):
                 raise ValueError("Invalid renewal chain")
             successors.add(prev)
     if first_terms!=set(source) or len(successors)!=sum(r["outcome"]=="accepted" for r in book["renewals"]):
         raise ValueError("Missing policy or renewal term")
+    # Verify the prescribed dates and split, not merely the aggregate amount.
+    expected_invoices={}
+    for t in terms.values():
+        a,b,c=(date.fromisoformat(t[k]) for k in ("start","end","scheduled_end"))
+        span=(c-a).days;premium=t["premium_pence"]
+        expected=[]
+        for i in range(12):
+            when=a+timedelta(days=span*i//12)
+            if when>=b:break
+            expected.append((str(when),premium//12+(premium%12 if i==11 else 0)))
+        delta=expected_earned[t["id"]]-sum(v for _,v in expected)
+        for i,(when,charge) in enumerate(expected):
+            expected_invoices[(t["id"],when)]=(charge,delta if i==len(expected)-1 else 0)
     billed=defaultdict(int); invoice_dates=set()
     for r in invoices.values():
         t=terms.get(r["term_id"])
@@ -111,10 +125,11 @@ def validate_projection(projection,book):
         if (not t or not t["start"]<=r["due_date"]<t["end"] or key in invoice_dates
             or any(type(r[k]) is not int for k in ("charge_pence","adjustment_pence","net_due_pence"))
             or r["charge_pence"]<0 or r["net_due_pence"]<0
-            or r["charge_pence"]+r["adjustment_pence"]!=r["net_due_pence"]):
+            or r["charge_pence"]+r["adjustment_pence"]!=r["net_due_pence"]
+            or expected_invoices.get(key)!=(r["charge_pence"],r["adjustment_pence"])):
             raise ValueError("Invalid invoice")
         invoice_dates.add(key); billed[r["term_id"]]+=r["net_due_pence"]
-    if any(billed[k]!=v for k,v in expected_earned.items()):
+    if invoice_dates!=set(expected_invoices) or any(billed[k]!=v for k,v in expected_earned.items()):
         raise ValueError("Term billing does not reconcile")
     collected=defaultdict(int); used_source=set(); assumed=set()
     for r in indexes["receipts"].values():

@@ -1,17 +1,19 @@
 "use strict";
 function investigationWorkbench(d){
  const root=node("section",null,"investigation-workbench"),steps=node("div",null,"investigation-steps"),body=node("div",null,"investigation-body");
+ const authoring=!accessContext.secure||accessContext.identity?.role==="analyst",viewer=accessContext.secure&&accessContext.identity?.role==="viewer";
  const names=["Discover","Design","Challenge","Verify"];
  let stage=0,inputs=JSON.parse(JSON.stringify(d.inputs)),selected=null,plan=null,recordId=null,pilot=null,csv=null,chosenStrategy="combined",stressValue=.2;
  const heading=(title,description)=>{body.replaceChildren(node("div","STAGE "+(stage+1)+" / 4","eyebrow"),node("h2",title),node("p",description,"note"));};
  const action=(title,fn,secondary=false)=>{const b=node("button",title,secondary?"secondary-action":"action");b.type="button";b.addEventListener("click",fn);return b;};
  const error=(status,e)=>{status.textContent=e.message;status.dataset.state="error";};
  function render(n){
-  stage=n;root.dataset.stage=String(n);steps.replaceChildren();names.forEach((name,i)=>{const s=node("div",null,"investigation-step");s.dataset.active=String(i===n);s.append(node("span",String(i+1).padStart(2,"0")),node("strong",name));steps.append(s);});
+  stage=n;root.dataset.stage=String(n);steps.hidden=!authoring;steps.replaceChildren();names.forEach((name,i)=>{const s=node("div",null,"investigation-step");s.dataset.active=String(i===n);s.append(node("span",String(i+1).padStart(2,"0")),node("strong",name));steps.append(s);});
   if(n===0)discover();if(n===1)design();if(n===2)challenge();if(n===3)verify();applyRole();if(root.isConnected){window.scrollTo(0,0);body.querySelector("h2").tabIndex=-1;body.querySelector("h2").focus({preventScroll:true});}
  }
  function discover(){
-  heading("Where is the avoidable workload?","Ranked by recorded fallback handling time. This is an investigation priority, not a causal diagnosis.");
+  heading(authoring?"Where is the avoidable workload?":viewer?"Recorded investment decisions":"Independent review queue",authoring?"Ranked by recorded fallback handling time. This is an investigation priority, not a causal diagnosis.":"Open a recorded investigation to inspect the evidence and current assessment. New investigations are created by analysts.");
+  if(authoring){
   const grid=node("div",null,"investigation-priorities"),items=d.priorities.priorities;
   const total=items.reduce((a,b)=>a+b.contact_minutes,0),max=Math.max(1,...items.map(x=>x.contact_minutes));
   const lead=node("section",null,"workload-lead"),leadText=node("div"),leadStats=node("div",null,"workload-lead-stats");
@@ -29,10 +31,11 @@ function investigationWorkbench(d){
    else card.append(node("p","Instrumentation required","note"));grid.append(card);
   }
   body.append(grid);
+  }
   if(d.history.length){
    const box=node("section",null,"investigation-resume"),[l,s]=fieldSelect("resume-investigation","Recorded investigation",d.history.map(x=>[String(x.id),"#"+x.id+" / "+label(x.reason)+" / "+label(x.status)])),status=node("p",null,"note");
-   box.append(node("h3","Resume recorded work"),l,action("Open recorded investigation",async()=>{try{const r=await fetch("/api/investigation?id="+s.value),v=await r.json();if(!r.ok)throw Error(v.error);plan=v.plan;inputs=JSON.parse(JSON.stringify(plan.inputs));chosenStrategy=plan.strategy;stressValue=plan.stress;selected=plan.workload;recordId=Number(s.value);pilot=v.pilots[0]?.result||null;render(3);}catch(e){error(status,e);}}),status);body.append(box);
-  }
+   box.append(node("h3",authoring?"Resume recorded work":"Select an investigation"),l,action("Open recorded investigation",async()=>{try{const r=await fetch("/api/investigation?id="+s.value),v=await r.json();if(!r.ok)throw Error(v.error);plan=v.plan;inputs=JSON.parse(JSON.stringify(plan.inputs));chosenStrategy=plan.strategy;stressValue=plan.stress;selected=plan.workload;recordId=Number(s.value);pilot=v.pilots[0]?.result||null;render(3);}catch(e){error(status,e);}}),status);body.append(box);
+  }else if(!authoring)body.append(node("p","No investigations have been recorded for the active dataset.","note"));
  }
  function design(){
   heading("Design a response",label(selected.reason)+" / "+num(selected.contact_minutes/60)+" recorded fallback hours. Compare technology and workforce changes under four operating conditions.");
@@ -97,7 +100,9 @@ function investigationWorkbench(d){
   heading("Verify and preserve the evidence","Recorded investigation #"+recordId+" / "+label(plan.reason)+". Supplied synthetic observations cannot clear failed planning gates.");
   const gateCount=plan.checks.flatMap(s=>Object.values(s.checks)),met=gateCount.filter(g=>g.status==="met").length;
   const lead=node("div",null,"verify-lead");lead.append(node("div","PLANNING POSITION","eyebrow"),node("h3",label(plan.status)),node("p",met+" of "+gateCount.length+" planning checks met. No deployment authorised.","note"));body.append(lead);
-  const reviewBox=guidedReviewPanel(recordId);body.append(reviewBox,planSensitivityPanel(recordId,()=>reviewBox.refresh()));
+  const reviewBox=guidedReviewPanel(recordId);body.append(reviewBox);
+  if(!viewer)body.append(planSensitivityPanel(recordId,()=>reviewBox.refresh()));
+  if(!authoring){body.append(node("p",viewer?"Read-only evidence access. New calculations and observations are managed by analysts.":"Review the recorded evidence; analysts are responsible for recording new observations.","note"),action("Return to recorded investigations",()=>render(0),true));return;}
   if(plan.strategy==="roster_only"){body.append(node("p","A digital servicing pilot cannot validate a roster-only decision. Workforce observations are required."),action("Return to priorities",()=>render(0),true));return;}
   const [l,fixture]=fieldSelect("investigation-fixture","Synthetic benchmark fixture",[["harm","Customer outcome deterioration"],["small","Insufficient observations"],["safe","Favourable fixture"],["no_benefit","No demonstrated benefit"]]),status=node("p",null,"note"),file=node("input"),fl=node("label","Supply product-specific synthetic CSV"),results=node("div");file.type="file";file.accept=".csv";file.id="investigation-csv";fl.append(file);status.id="investigation-pilot-status";status.setAttribute("role","status");results.id="investigation-pilot-result";
   body.append(l,action("Download synthetic pilot fixture",async()=>{try{const r=await fetch("/api/investigation-template?"+new URLSearchParams({id:recordId,scenario:fixture.value}));if(!r.ok)throw Error((await r.json()).error);exportFile("investigation-pilot-"+fixture.value+".csv",await r.text(),"text/csv");}catch(e){error(status,e);}},true),fl);
@@ -156,7 +161,7 @@ function planSensitivityPanel(id,onRecorded){
    for(const v of r.variants){const m=v.selected.metrics,row=node("article",null,"sensitivity-row");row.append(node("h4",label(v.distribution)+" / "+label(v.routing)));
     for(const [title,value] of [["Service P05",pct(m.service_level?.p05)],["Home P05",pct(m.home_service_level?.p05)],["Motor P05",pct(m.motor_service_level?.p05)],["Abandonment P95",pct(m.abandonment_rate?.p95)],["Annual cost P95",moneyExact(m.annual_cost_change.p95)],["Unmet checks",String(v.unmet_checks.length)]]){const cell=node("div");cell.append(node("small",title),node("strong",value));row.append(cell);}comparison.append(row);}
    out.append(node("h3",label(r.status)),comparison,node("p",r.limitations.join(" "),"note"));
-   const b=node("button","Export recorded sensitivity","secondary-action");b.type="button";b.addEventListener("click",()=>exportFile("plan-sensitivity-"+r.report_id.slice(0,12)+".json",r.rawEvidence));out.append(b);const record=node("button","Record sensitivity evidence","action");record.type="button";record.addEventListener("click",async()=>{record.disabled=true;s.disabled=true;run.disabled=true;try{const saved=await evidenceRequest("/api/plan-sensitivity",{investigation_id:id,scenario:r.scenario,evidence_id:r.report_id});status.textContent="Recorded sensitivity #"+saved.audit.id;await onRecorded();}catch(e){status.textContent=e.message;record.disabled=false;}finally{s.disabled=false;run.disabled=false;applyRole();}});out.append(record);out.dataset.state="loaded";status.textContent="Original scenario replay matched the recorded evidence.";
+   const b=node("button","Export recorded sensitivity","secondary-action");b.type="button";b.addEventListener("click",()=>exportFile("plan-sensitivity-"+r.report_id.slice(0,12)+".json",r.rawEvidence));out.append(b);const record=node("button","Record sensitivity evidence","action");record.type="button";record.addEventListener("click",async()=>{record.disabled=true;s.disabled=true;run.disabled=true;try{const saved=await evidenceRequest("/api/plan-sensitivity",{investigation_id:id,scenario:r.scenario,evidence_id:r.report_id});status.textContent="Recorded sensitivity #"+saved.audit.id;await onRecorded();}catch(e){status.textContent=e.message;record.disabled=false;}finally{s.disabled=false;run.disabled=false;applyRole();}});if(!accessContext.secure||accessContext.identity?.role==="analyst")out.append(record);out.dataset.state="loaded";status.textContent="Original scenario replay matched the recorded evidence.";
   }catch(e){status.textContent=e.message;out.dataset.state="error";}finally{run.disabled=false;s.disabled=false;applyRole();}
  });return p;
 }

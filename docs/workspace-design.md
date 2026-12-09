@@ -5,3 +5,5 @@ The guided investigation remains the central decision lifecycle. Specialist work
 The browser suite retains full-report coverage and additionally checks default task focus, task selection, reachability of every panel, absence of page-level horizontal overflow, and both viewport sizes across all nine specialist workspaces. The grouping is a product-design choice, not externally tested user preference.
 
 Billing records have a dedicated task, keeping lengthy term and invoice previews out of the default billing summary. Cross-workspace investigation shortcuts explicitly select their destination task rather than rely on an earlier workspace preference.
+
+Authenticated guided work is role-specific: analysts discover, design, challenge and record; reviewers enter a recorded-work queue, assess evidence and may run supplementary sensitivity previews; viewers open a read-only decision record without modelling, fixture download or upload controls. The specialist workspaces retain their earlier controls and server role checks. This is a presentation boundary, not a substitute for API authorisation.
