@@ -63,3 +63,7 @@ Run `python -m insurflow.demo --story --output executive-story.json --html execu
 ## Executable decision-assembly exercise
 
 Run `python -m insurflow.evaluation_kit generate evaluation-kit` to create two fixed-seed cases, common precomputed scenario CSVs, participant instructions and separate assessor references, allocation sequences, scoring rubric and empty observation records. Distribute only participant/ to participants. This initial exercise isolates decision assembly from model computation. Cases share a structure but equivalence has not been empirically verified. The paired analyser reports time, completeness, rework and critical flags, retaining incomplete participants; it never declares commercial success. Run `python -m insurflow.evaluation_kit analyse evaluation-kit/assessor/observations.json` after actual observations. No evaluation is performed by generating the kit.
+
+### Prospective allocation and attrition accounting
+
+Use the [V2 accounting protocol](evaluation-protocol-v2.md) to freeze the cohort and case identities before observations, record actual task order, and retain all planned periods, missing attempts, stops, deviations, reviewer time and blinding failures. The restricted paired summary is descriptive and must be read alongside the full ledger. The V1 analyser remains available for historical inputs. No independent observations have been collected.

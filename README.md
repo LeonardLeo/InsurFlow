@@ -194,3 +194,7 @@ Generate a neutral decision-assembly evaluation kit using `python -m insurflow.e
 See [offline recovery](docs/recovery.md) and [financial projection assurance](docs/financial-assurance.md) for the new checkpoint-verified backup and exact ledger checks.
 
 The [numerical reproducibility notes](docs/numerical-reproducibility.md) describe the versioned portable executive and roster calculation profile and exact cross-platform CI checks. Historical guided plans retain their original calculation profile.
+
+## Prospective evaluation accounting and connection deadlines
+
+The optional [V2 evaluation protocol](docs/evaluation-protocol-v2.md) freezes the coded participant allocation before observation and reports every planned period, including missing attempts, deviations and critical errors. It does not establish independent commercial validation. The loopback workspace also applies a configurable [transport lifetime deadline](docs/http-runtime.md) in addition to inactivity and admission limits; an expired connection does not cancel computation or roll back a sealed write.
