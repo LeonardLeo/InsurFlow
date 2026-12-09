@@ -63,6 +63,10 @@ class WorkspaceBoundaryTests(unittest.TestCase):
                 self.assertEqual(raw("POST","/api/incident",headers+[("Origin",f"http://localhost:{server.server_port}")],body)[0],403)
                 overflow=b'{"fault":"healthy","unused":1e999}'
                 self.assertEqual(raw("POST","/api/incident",[("Content-Type","application/json"),("Content-Length",str(len(overflow)))],overflow)[0],422)
+                self.assertEqual(raw("GET","/api/history")[1]["entries"],[])
                 self.assertEqual(raw("GET","/api/overview")[0],200)
                 self.assertEqual(raw("POST","/api/incident",headers+[("Origin","http://"+host)],body)[0],201)
+                entries=raw("GET","/api/history")[1]["entries"]
+                self.assertEqual(len(entries),1)
+                self.assertEqual(entries[0]["kind"],"integration")
             finally:server.shutdown();thread.join()
