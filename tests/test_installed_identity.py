@@ -103,5 +103,46 @@ class InstalledIdentityTests(unittest.TestCase):
             self.verify()
 
 
+class ExpectedIdentityTests(unittest.TestCase):
+    def test_expected_identity_is_paired_and_exact(self):
+        from insurflow.evaluation_preflight import check_expected_identity
+        digest = "b" * 64
+        commit = "a" * 40
+        manifest = {"version": "0.4.0rc3", "commit": commit,
+                    "files": {"insurflow-0.4.0rc3-py3-none-any.whl": {"sha256": digest}}}
+        self.assertFalse(check_expected_identity(manifest))
+        self.assertTrue(check_expected_identity(manifest, commit, digest))
+        for args in ((commit, None), (None, digest), ("a", digest), (commit, "b"),
+                     ("c" * 40, digest), (commit, "d" * 64)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                check_expected_identity(manifest, *args)
+
+    def test_failed_identity_stops_before_replay(self):
+        import json
+        from unittest.mock import patch
+        from insurflow.evaluation_preflight import preflight
+        from insurflow.release_evaluation import COMPLETE_SCHEMA
+        manifest = {"schema": COMPLETE_SCHEMA, "version": "0.4.0rc3", "commit": "a" * 40,
+                    "files": {"insurflow-0.4.0rc3-py3-none-any.whl": {"sha256": "b" * 64}}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "evaluation-manifest.json").write_text(json.dumps(manifest))
+            with patch("insurflow.evaluation_preflight.version", return_value="0.4.0rc3"), \
+                    patch("insurflow.evaluation_preflight.verify"), \
+                    patch("insurflow.evaluation_preflight.verify_installed_files") as identity, \
+                    patch("insurflow.evaluation_preflight.verify_handoff") as handoff, \
+                    patch("insurflow.evaluation_preflight.replay_case") as replay:
+                with self.assertRaisesRegex(ValueError, "does not match"):
+                    preflight(root, expected_commit="c" * 40, expected_wheel_sha256="b" * 64)
+                identity.assert_not_called()
+                handoff.assert_not_called()
+                replay.assert_not_called()
+                identity.side_effect = ValueError("Installed package differs")
+                with self.assertRaisesRegex(ValueError, "Installed package differs"):
+                    preflight(root, expected_commit="a" * 40, expected_wheel_sha256="b" * 64)
+                handoff.assert_not_called()
+                replay.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
