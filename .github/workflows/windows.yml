@@ -5,6 +5,7 @@ on:
       - 'insurflow/**'
       - 'tests/*smoke.py'
       - 'pyproject.toml'
+      - 'docs/evaluation-readiness.md'
       - '.github/workflows/windows.yml'
   workflow_dispatch:
 permissions:
