@@ -9,7 +9,7 @@ from functools import lru_cache
 from http.server import BaseHTTPRequestHandler
 from .http_runtime import BoundedHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit, parse_qs
+from urllib.parse import parse_qs
 from .lifecycle import generate_book
 from .business import analyse_book
 from .diagnosis import diagnose, REASONS
@@ -36,7 +36,7 @@ from .plan_sensitivity import assess_sensitivity
 from .roster_search import search as roster_search
 from .computation import CalculationCache,CalculationBusy
 from .isolated_calculations import IsolatedCalculations,CalculationDeadline,CalculationUnavailable
-from .http_input import read_object,content_length
+from .http_input import read_object,content_length,request_target,json_content_type
 from .portfolio import joint_experiment
 from .scenario import Intervention
 from .ledger import report as ledger_report
@@ -127,7 +127,10 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 return audit.record(dataset_id,kind,result,actor=identity["username"],role=identity["role"])
             return audit.record(dataset_id,kind,result)
         def do_POST(self):
-            u=urlsplit(self.path)
+            try:
+                u=request_target(self.path)
+            except ValueError:
+                return self.json_response(400,{"error":"Invalid request target"})
             try:
                 if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review","/api/workforce","/api/connected-workforce","/api/investigation-plan","/api/investigation-pilot","/api/investigation-review","/api/roster-search","/api/plan-sensitivity"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
@@ -135,12 +138,10 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 if self.headers.get_all("Host",[]) not in ([host] for host in self.allowed_hosts()):
                     return self.json_response(403,{"error":"Host rejected"})
                 origin=self.headers.get("Origin")
-                allowed_origins={"http://127.0.0.1:"+str(self.server.server_port),
-                                 "http://localhost:"+str(self.server.server_port)}
-                if len(self.headers.get_all("Origin",[]))>1 or (access and origin not in allowed_origins) or (origin is not None and origin not in allowed_origins):
+                expected_origin="http://"+self.headers.get("Host")
+                if len(self.headers.get_all("Origin",[]))>1 or ((access or origin is not None) and origin!=expected_origin):
                     return self.send_payload(403,b'{"error":"Origin rejected"}',"application/json")
-                if self.headers.get_content_type()!="application/json":
-                    raise ValueError("Expected JSON request")
+                json_content_type(self.headers)
                 size=content_length(self.headers,1000000 if u.path in ("/api/pilot-observations","/api/investigation-pilot") else 8192)
                 raw=self.rfile.read(size)
                 if len(raw)!=size:raise ValueError("Incomplete request body")
@@ -327,7 +328,8 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
             except sqlite3.Error:
                 self.json_response(503,{"error":"Evidence store unavailable"})
         def get_report(self):
-            u=urlsplit(self.path)
+            try:u=request_target(self.path)
+            except ValueError:return self.json_response(400,{"error":"Invalid request target"})
             if self.headers.get_all("Host",[]) not in ([host] for host in self.allowed_hosts()):
                 return self.json_response(403,{"error":"Host rejected"})
             if u.path=="/api/session":
