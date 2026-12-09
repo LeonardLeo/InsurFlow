@@ -5,6 +5,7 @@ model validation, or a commercial result. No study files are modified.
 """
 import argparse
 import json
+import re
 from pathlib import Path
 from zipfile import ZipFile
 from importlib.metadata import version
@@ -25,12 +26,25 @@ def replay_case(letter,case,reference):
             "workspace_command":["python","-m","insurflow.workspace","--demo","--customers","1000",
                                  "--seed",str(seed),"--audit-db",":memory:"]}
 
-def preflight(folder):
+def check_expected_identity(manifest, expected_commit=None, expected_wheel_sha256=None):
+    if expected_commit is None and expected_wheel_sha256 is None:
+        return False
+    if (not isinstance(expected_commit,str) or not re.fullmatch(r"[0-9a-f]{40}",expected_commit)
+            or not isinstance(expected_wheel_sha256,str) or not re.fullmatch(r"[0-9a-f]{64}",expected_wheel_sha256)):
+        raise ValueError("Supply both the full expected commit and SHA-256 of the intended wheel")
+    wheel_name="insurflow-"+manifest["version"]+"-py3-none-any.whl"
+    if manifest["commit"]!=expected_commit or manifest["files"][wheel_name]["sha256"]!=expected_wheel_sha256:
+        raise ValueError("Candidate does not match supplied commit and wheel identity")
+    return True
+
+
+def preflight(folder, *, expected_commit=None, expected_wheel_sha256=None):
     folder=Path(folder)
     manifest=json.loads((folder/"evaluation-manifest.json").read_text(encoding="utf-8"))
     if manifest.get("schema")!=COMPLETE_SCHEMA or manifest.get("version")!=version("insurflow"):
         raise ValueError("Expected complete candidate matching installed version")
     verify(folder,manifest)
+    identity_checked=check_expected_identity(manifest,expected_commit,expected_wheel_sha256)
     wheel=folder/("insurflow-"+manifest["version"]+"-py3-none-any.whl")
     installation=verify_installed_files(wheel,Path(__file__).parent)
     verify_handoff(folder)
@@ -41,7 +55,7 @@ def preflight(folder):
             reference=json.loads(private.read(f"reference-{letter}.json"))
             cases.append(replay_case(letter,case,reference))
     return {"schema":"insurflow-evaluation-preflight-v2","status":"setup_replayed","commit":manifest["commit"],
-            "version":manifest["version"],"installation":installation,"cases":cases,"participant_observations":0,
+            "version":manifest["version"],"installation":installation,"expected_identity_checked":identity_checked,"cases":cases,"participant_observations":0,
             "limitations":["Manifest identity is not publisher authentication.",
                            "Source and asset comparison is not bytecode, interpreter or environment attestation.",
                            "Replaying the packaged models is not independent model calibration.",
@@ -51,6 +65,8 @@ def preflight(folder):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder",type=Path)
+    p.add_argument("--expected-commit",help="Full commit obtained from the selected acceptance record")
+    p.add_argument("--expected-wheel-sha256",help="Wheel SHA-256 obtained from the same trusted record")
     a=p.parse_args()
-    print(json.dumps(preflight(a.folder),indent=2))
+    print(json.dumps(preflight(a.folder,expected_commit=a.expected_commit,expected_wheel_sha256=a.expected_wheel_sha256),indent=2))
 if __name__=="__main__":main()
