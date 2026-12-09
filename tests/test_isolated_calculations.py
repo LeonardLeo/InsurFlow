@@ -52,6 +52,53 @@ class IsolatedCalculationTests(unittest.TestCase):
         self.assertEqual(runner.stats()["completed"],6)
         self.assertEqual(runner.stats()["active"],0)
 
+    def test_environment_does_not_inherit_secrets_or_python_overrides(self):
+        from insurflow.worker_limits import child_environment
+        values={"PATH":"/bin","LANG":"C","SYSTEMROOT":"C:/Windows","AWS_SECRET_ACCESS_KEY":"fictional",
+                "PYTHONPATH":"/unexpected","PYTHONHOME":"/unexpected","INSURFLOW_AUDIT_KEY":"fictional"}
+        self.assertEqual(child_environment(values),{"PATH":"/bin","LANG":"C","SYSTEMROOT":"C:/Windows"})
+        runner=IsolatedCalculations(workers=1)
+        original=subprocess.run
+        def inspect(command,**kwargs):
+            self.assertIn("-E",command)
+            self.assertIn("-s",command)
+            self.assertNotIn("INSURFLOW_AUDIT_KEY",kwargs["env"])
+            return original(command,**kwargs)
+        import os
+        with patch.dict(os.environ,{"INSURFLOW_AUDIT_KEY":"fictional"}):
+            with patch("insurflow.isolated_calculations.subprocess.run",side_effect=inspect):
+                x=fixture();x["demand"]["contacts"]=10
+                self.assertIsInstance(runner.run("workforce",{},[],42,x),dict)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"),"Linux process resource limits")
+    def test_linux_child_limits_are_enforced_and_parent_unchanged(self):
+        import resource
+        before=resource.getrlimit(resource.RLIMIT_AS)
+        script="""import resource, tempfile
+from insurflow.worker_limits import apply_limits, MEMORY_BYTES
+assert apply_limits(3,4096)
+assert 0 < resource.getrlimit(resource.RLIMIT_AS)[0] <= MEMORY_BYTES
+assert resource.getrlimit(resource.RLIMIT_CPU)[0] <= 3
+assert resource.getrlimit(resource.RLIMIT_FSIZE)[0] <= 4096
+assert resource.getrlimit(resource.RLIMIT_CORE)[0] == 0
+try:
+    bytearray(MEMORY_BYTES+1)
+except MemoryError:
+    pass
+else:
+    raise AssertionError('memory budget not enforced')
+with tempfile.TemporaryFile(buffering=0) as f:
+    try:
+        n=f.write(b'x'*8192)
+    except OSError:
+        pass
+    else:
+        assert n<=4096
+"""
+        r=subprocess.run([sys.executable,"-c",script],capture_output=True,timeout=15)
+        self.assertEqual(r.returncode,0,r.stderr.decode(errors="replace"))
+        self.assertEqual(resource.getrlimit(resource.RLIMIT_AS),before)
+
     def test_actual_child_deadline_and_recovery(self):
         runner=IsolatedCalculations(workers=1,deadline=.2)
         original=subprocess.run

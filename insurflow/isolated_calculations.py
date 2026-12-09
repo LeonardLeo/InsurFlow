@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryFile
 from threading import BoundedSemaphore,Lock
 from .computation import CalculationBusy
+from .worker_limits import child_environment,resource_policy
 from .calculation_worker import SCHEMA,OPERATIONS,INPUT_LIMIT,OUTPUT_LIMIT,encode
 
 class CalculationUnavailable(RuntimeError):
@@ -31,7 +32,7 @@ class IsolatedCalculations:
         self._counts=dict(active=0,peak=0,started=0,completed=0,rejected=0,invalid=0,failed=0,expired=0)
 
     def stats(self):
-        with self._lock:return dict(self._counts,limit=self.workers,deadline=self.deadline)
+        with self._lock:return dict(self._counts,limit=self.workers,deadline=self.deadline,resource_policy=resource_policy())
 
     def _count(self,name):
         with self._lock:self._counts[name]+=1
@@ -56,9 +57,9 @@ class IsolatedCalculations:
                 incoming.write(raw);incoming.seek(0)
                 self._count("started")
                 try:
-                    proc=subprocess.run([sys.executable,"-m","insurflow.calculation_worker"],
+                    proc=subprocess.run([sys.executable,"-E","-s","-m","insurflow.calculation_worker",str(math.ceil(self.deadline)+1)],
                                         stdin=incoming,stdout=outgoing,stderr=subprocess.DEVNULL,
-                                        timeout=self.deadline,check=False,shell=False)
+                                        timeout=self.deadline,check=False,shell=False,env=child_environment())
                 except subprocess.TimeoutExpired as exc:
                     # subprocess.run kills and waits for the child before returning.
                     self._count("expired")

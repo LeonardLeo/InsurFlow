@@ -5,12 +5,7 @@ arbitrary functions. The parent remains responsible for identity and records.
 """
 import json
 import sys
-from .investigation import build
-from .roster_search import search as roster_search
-from .plan_sensitivity import assess_sensitivity
-from .connected_workforce import experiment
-from .workforce import compare
-from .optimisation import search as stress_search
+from .worker_limits import apply_limits
 
 INPUT_LIMIT=64_000_000
 OUTPUT_LIMIT=16_000_000
@@ -18,6 +13,12 @@ OPERATIONS=frozenset(("investigation","roster-search","plan-sensitivity","connec
 SCHEMA="insurflow-calculation-ipc-v1"
 
 def dispatch(operation,book,records,seed,inputs):
+    from .investigation import build
+    from .roster_search import search as roster_search
+    from .plan_sensitivity import assess_sensitivity
+    from .connected_workforce import experiment
+    from .workforce import compare
+    from .optimisation import search as stress_search
     if operation=="investigation":
         return build(book,records,**inputs,runs=20,seed=seed)
     if operation=="roster-search":
@@ -45,6 +46,11 @@ def encode(value):
     return json.dumps(value,allow_nan=False,separators=(",",":")).encode("utf-8")
 
 def main():
+    # Set limits before parsing inputs or importing model implementations.
+    if len(sys.argv)!=2 or not sys.argv[1].isascii() or not sys.argv[1].isdigit():
+        raise SystemExit(2)
+    try:apply_limits(int(sys.argv[1]),OUTPUT_LIMIT)
+    except (ValueError,OSError,RuntimeError):raise SystemExit(3)
     try:
         raw=sys.stdin.buffer.read(INPUT_LIMIT+1)
         if len(raw)>INPUT_LIMIT:raise ValueError("Calculation input exceeds worker limit")
