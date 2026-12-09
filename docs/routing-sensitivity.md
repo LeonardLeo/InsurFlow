@@ -1,0 +1,7 @@
+# Routing and handling-time sensitivity
+
+The existing recorded investment engine uses a reservation scheduler. A separate event-time dispatch model assigns the oldest compatible waiting contact only when a worker is available; dedicated workers are assigned before flexible workers at the same event instant. The alternative home-priority flex policy deliberately tests product-priority sensitivity, not a proposed customer treatment rule. A queued contact can start at its patience boundary, but never during a planned break or at or after shift end. Calls may overrun shifts and breaks under the existing paid-time conventions.
+
+The experiment uses the same arrival, product, handling and patience uniforms for each replication. Exponential and lognormal (log-scale sigma 1) durations have the same specified population mean but different dispersion. Patience stays exponential. Three routing policies times two distributions produce six alternatives; rate differences are paired percentage points versus the exponential reservation baseline. This is an assumption sensitivity check, not empirical calibration or evidence that any routing policy is preferable for an insurer.
+
+Run `python -m insurflow.routing_sensitivity --output routing-sensitivity.json`. The original recorded investigation engine remains unchanged. Interpret per-product service and abandonment together, since priority can transfer harm between products. The new dispatch model has known-answer tests but has not received independent external validation.
