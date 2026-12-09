@@ -47,3 +47,19 @@
 /* Keep the skip link within viewport when focused; preserve actual keyboard focus. */
 .enterprise #main:focus-visible{outline:2px solid var(--copper);outline-offset:-2px}
 @media(max-width:720px){.enterprise-login .login-brand,.enterprise-login .login-card{padding:20px}.enterprise-login .login-brand h1{font-size:30px}.enterprise-login .login-card input{min-width:0}}
+
+/* Explicit handoff and recorded decision register. */
+.enterprise #workspace-route{flex-wrap:wrap}.enterprise #workspace-route .route-copy{flex:1 1 300px}
+.enterprise .priority-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.enterprise .priority-actions button{font-size:12px;padding:8px 10px;max-width:100%;overflow-wrap:anywhere;text-align:left}
+.enterprise .decision-register{border-top:3px solid var(--copper)}
+.enterprise .register-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.35fr) auto;gap:12px;align-items:start;border-top:1px solid var(--line);padding:15px 0}
+.enterprise .register-row>div{min-width:0;overflow-wrap:anywhere}.enterprise .register-name small,.enterprise .register-gaps small{color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.7px}
+.enterprise .register-name h3{color:var(--plum);font-size:16px;text-transform:capitalize;margin:4px 0}
+.enterprise .register-position strong{color:#743e2a;text-transform:capitalize;font-size:14px}
+.enterprise .register-position p,.enterprise .register-name p{margin:4px 0}
+.enterprise .register-gaps ul{margin:5px 0;padding-left:16px;color:var(--muted);font-size:12px}
+.enterprise .register-row .action{font-size:12px;padding:9px 11px;margin:0}
+.enterprise .handoff-notice{padding:10px 12px;border-left:3px solid var(--copper);background:#f1ebe6;color:var(--ink);font-size:13px}
+@media(max-width:1050px){.enterprise .register-row{grid-template-columns:repeat(2,minmax(0,1fr))}.enterprise .register-row .action{justify-self:start;max-width:100%}}
+@media(max-width:720px){.enterprise #workspace-route .route-copy{flex-basis:auto}.enterprise .register-row{grid-template-columns:minmax(0,1fr);gap:6px}.enterprise .register-row .action{width:100%}.enterprise .priority-actions button{width:100%}}

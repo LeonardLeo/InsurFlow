@@ -1,15 +1,31 @@
 "use strict";
-function investigationWorkbench(d){
+function investigationWorkbench(d,intent=null){
  const root=node("section",null,"investigation-workbench"),steps=node("div",null,"investigation-steps"),body=node("div",null,"investigation-body");
  const authoring=!accessContext.secure||accessContext.identity?.role==="analyst",viewer=accessContext.secure&&accessContext.identity?.role==="viewer";
  const names=["Discover","Design","Challenge","Verify"];
- let stage=0,inputs=JSON.parse(JSON.stringify(d.inputs)),selected=null,plan=null,recordId=null,pilot=null,csv=null,chosenStrategy="combined",stressValue=.2;
+ let stage=0,inputs=JSON.parse(JSON.stringify(d.inputs)),selected=null,plan=null,recordId=null,pilot=null,csv=null,chosenStrategy="combined",stressValue=.2,openSequence=0,handoffNotice="";
  const heading=(title,description)=>{body.replaceChildren(node("div","STAGE "+(stage+1)+" / 4","eyebrow"),node("h2",title),node("p",description,"note"));};
  const action=(title,fn,secondary=false)=>{const b=node("button",title,secondary?"secondary-action":"action");b.type="button";b.addEventListener("click",fn);return b;};
  const error=(status,e)=>{status.textContent=e.message;status.dataset.state="error";};
  function render(n){
   stage=n;root.dataset.stage=String(n);steps.hidden=!authoring;steps.replaceChildren();steps.setAttribute("role","list");steps.setAttribute("aria-label","Investigation stages");names.forEach((name,i)=>{const s=node("div",null,"investigation-step");s.setAttribute("role","listitem");s.dataset.active=String(i===n);s.dataset.completed=String(i<n);if(i===n)s.setAttribute("aria-current","step");s.append(node("span",String(i+1).padStart(2,"0")),node("strong",name));steps.append(s);});
   if(n===0)discover();if(n===1)design();if(n===2)challenge();if(n===3)verify();applyRole();if(root.isConnected){window.scrollTo(0,0);body.querySelector("h2").tabIndex=-1;body.querySelector("h2").focus({preventScroll:true});}
+ }
+ function selectProblem(item){
+  if(!authoring||!item||!item.model_available)return false;
+  openSequence++;selected=item;inputs=JSON.parse(JSON.stringify(d.inputs));inputs.reason=item.reason;chosenStrategy="combined";stressValue=.2;plan=null;recordId=null;pilot=null;csv=null;render(1);return true;
+ }
+ async function openRecorded(id,status,expected=null){
+  const token=++openSequence;
+  try{
+   const r=await fetch("/api/investigation?id="+encodeURIComponent(String(id))),v=await r.json();
+   if(!r.ok)throw Error(v.error||"Recorded evidence unavailable");
+   if(token!==openSequence||!root.isConnected)return;
+   if(v.plan.dataset_id!==d.dataset_id)throw Error("Recorded investigation differs from the active dataset");
+   plan=v.plan;inputs=JSON.parse(JSON.stringify(plan.inputs));chosenStrategy=plan.strategy;stressValue=plan.stress;selected=plan.workload;recordId=Number(id);pilot=v.pilots[0]?.result||null;csv=null;
+   handoffNotice=expected&&expected!==v.bundle_id?"Evidence changed since the register was loaded. Showing the current decision record.":"";
+   render(3);
+  }catch(e){if(token===openSequence)error(status,e);}
  }
  function discover(){
   heading(authoring?"Where is the avoidable workload?":viewer?"Recorded investment decisions":"Independent review queue",authoring?"Ranked by recorded fallback handling time. This is an investigation priority, not a causal diagnosis.":"Open a recorded investigation to inspect the evidence and current assessment. New investigations are created by analysts.");
@@ -27,14 +43,14 @@ function investigationWorkbench(d){
    measure.append(node("strong",num(item.contact_minutes/60)+" h"),bar,node("small",num(item.cases)+" cases / "+num(item.policies)+" policies"));
    support.append(node("strong",pct(item.cohorts.support.rate)),node("small",num(item.cohorts.support.affected)+" / "+num(item.cohorts.support.digital_starts)+" support digital starts"));
    card.append(rank,copy,measure,support);
-   if(item.model_available)card.append(action("Investigate "+label(item.reason),()=>{selected=item;inputs=JSON.parse(JSON.stringify(d.inputs));inputs.reason=item.reason;chosenStrategy="combined";stressValue=.2;plan=null;recordId=null;pilot=null;render(1);}));
+   if(item.model_available)card.append(action("Investigate "+label(item.reason),()=>selectProblem(item)));
    else card.append(node("p","Instrumentation required","note"));grid.append(card);
   }
   body.append(grid);
   }
   if(d.history.length){
    const box=node("section",null,"investigation-resume"),[l,s]=fieldSelect("resume-investigation","Recorded investigation",d.history.map(x=>[String(x.id),"#"+x.id+" / "+label(x.reason)+" / "+label(x.status)])),status=node("p",null,"note");
-   box.append(node("h3",authoring?"Resume recorded work":"Select an investigation"),l,action("Open recorded investigation",async()=>{try{const r=await fetch("/api/investigation?id="+s.value),v=await r.json();if(!r.ok)throw Error(v.error);plan=v.plan;inputs=JSON.parse(JSON.stringify(plan.inputs));chosenStrategy=plan.strategy;stressValue=plan.stress;selected=plan.workload;recordId=Number(s.value);pilot=v.pilots[0]?.result||null;render(3);}catch(e){error(status,e);}}),status);body.append(box);
+   box.append(node("h3",authoring?"Resume recorded work":"Select an investigation"),l,action("Open recorded investigation",()=>openRecorded(s.value,status)),status);body.append(box);
   }else if(!authoring)body.append(node("p","No investigations have been recorded for the active dataset.","note"));
  }
  function design(){
@@ -106,6 +122,7 @@ function investigationWorkbench(d){
  }
  function verify(){
   heading("Verify and preserve the evidence","Recorded investigation #"+recordId+" / "+label(plan.reason)+". Supplied synthetic observations cannot clear failed planning gates.");
+  if(handoffNotice){const notice=node("p",handoffNotice,"handoff-notice");notice.setAttribute("role","status");body.append(notice);handoffNotice="";}
   const gateCount=plan.checks.flatMap(s=>Object.values(s.checks)),met=gateCount.filter(g=>g.status==="met").length;
   const lead=node("div",null,"verify-lead");lead.append(node("div","PLANNING POSITION","eyebrow"),node("h3",label(plan.status)),node("p",met+" of "+gateCount.length+" planning checks met. No deployment authorised.","note"));body.append(lead);
   const reviewBox=guidedReviewPanel(recordId);body.append(reviewBox);
@@ -123,7 +140,14 @@ function investigationWorkbench(d){
   file.addEventListener("change",()=>{pilot=null;csv=null;results.replaceChildren();delete results.dataset.state;save.disabled=true;});
   body.append(evaluate,save,results,status,action("Return to priorities",()=>render(0),true));if(pilot)show();
  }
- root.append(steps,body);render(0);return root;
+ root.append(steps,body);render(0);
+ if(intent){
+  const status=node("p",null,"handoff-notice");status.setAttribute("role","status");
+  if(intent.dataset_id!==d.dataset_id){status.textContent="The source dataset changed. Select a problem or recorded investigation again.";body.prepend(status);}
+  else if(Number.isSafeInteger(intent.id)&&intent.id>0){status.textContent="Opening recorded investigation #"+intent.id+"…";body.prepend(status);openRecorded(intent.id,status,intent.bundle_id);}
+  else if(typeof intent.reason==="string"){const item=d.priorities.priorities.find(x=>x.reason===intent.reason);if(!selectProblem(item)){status.textContent="This problem is unavailable for planning in the current dataset or role.";body.prepend(status);}}
+ }
+ return root;
 }
 
 function guidedReviewPanel(id){
