@@ -34,6 +34,8 @@ def test_workspaces(base_url):
                 page.locator('button[data-view="'+view+'"]').click()
                 expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
                 expect(page.locator(".visual svg").first).to_be_visible()
+                if view=="overview":
+                    expect(page.locator(".executive-trends .visual")).to_have_count(2)
                 assert page.locator(".plot-mark").evaluate_all("(els)=>els.every(e=>e.getBoundingClientRect().width<=e.parentElement.clientWidth+1)")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.screenshot(path=str(output/f"{name}-{view}.png"),full_page=True)
@@ -257,6 +259,8 @@ def test_workspaces(base_url):
             page.get_by_role("button",name="Compare intraday rosters").click()
             expect(page.locator("#workforce-result")).to_have_attribute("data-state","loaded",timeout=30000)
             expect(page.locator(".interval-cell")).to_have_count(16)
+            expect(page.locator(".workforce-gate")).to_have_count(8)
+            assert page.locator(".workforce-gate").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1)")
             expect(page.locator(".roster-timeline-row")).to_have_count(6)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             assert page.locator(".interval-cell").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1)")

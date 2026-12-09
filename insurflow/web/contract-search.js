@@ -3,7 +3,8 @@ function composeOverview(c){
  const findings=c.querySelector(".findings"),monitor=c.querySelector(".monitoring-panel"),priority=c.querySelector(".priority-panel");
  if(!findings||!monitor||!priority)return;
  const review=node("div",null,"executive-review");
- c.insertBefore(review,findings);review.append(findings,monitor,priority);
+ const left=node("div",null,"executive-trends"),charts=[...c.children].filter(e=>e.classList.contains("visual"));
+ c.insertBefore(review,findings);left.append(monitor,...charts);review.append(findings,left,priority);
 }
 function contractPanel(){
  const p=node("section",null,"panel contract-panel"),out=node("div"),status=node("p",null,"note");

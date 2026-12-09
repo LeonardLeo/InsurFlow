@@ -53,7 +53,18 @@ function workforceResults(d){
  }
  heat.append(grid);out.append(heat);
  const details=node("details",null,"workforce-checks");details.open=true;
- details.append(node("summary","Decision checks and model boundaries"),table("Proposal decision checks",["Check","Bound","Threshold","Result"],Object.entries(d.checks).map(([k,v])=>[label(k),k==="cost_change"?moneyExact(v.value):k==="missed_breaks"?num(v.value):pct(v.value),k==="cost_change"?moneyExact(v.threshold):k==="missed_breaks"?num(v.threshold):pct(v.threshold),label(v.status)])),node("p",d.limitations.join(" "),"note"));out.append(details);
+ const count=Object.values(d.checks).filter(v=>v.status==="met").length;
+ const matrix=node("div",null,"workforce-gate-matrix");
+ for(const [k,v] of Object.entries(d.checks)){
+  const format=k==="cost_change"?moneyExact:k==="missed_breaks"?num:pct;
+  const card=node("article",null,"workforce-gate");card.dataset.status=v.status;
+  const heading=node("div",null,"gate-heading");heading.append(node("h4",label(k)),node("span",label(v.status),"gate-status"));
+  const values=node("dl");for(const [name,value] of [["Calculated bound",v.value],["Required threshold",v.threshold]]){
+   const item=node("div");item.append(node("dt",name),node("dd",value==null?"Not available":format(value)));values.append(item);
+  }
+  card.append(heading,values);matrix.append(card);
+ }
+ details.append(node("summary",count+" of "+Object.keys(d.checks).length+" decision checks met"),matrix,node("p",d.limitations.join(" "),"note"));out.append(details);
  const exportButton=node("button","Export roster experiment","secondary-action");exportButton.type="button";exportButton.addEventListener("click",()=>exportFile("workforce-"+d.report_id.slice(0,12)+".json",d.rawEvidence));out.append(exportButton);
  return out;
 }
