@@ -99,7 +99,9 @@ def main():
     stage=sub.add_parser("stage")
     stage.add_argument("--customers",type=int,default=1000)
     stage.add_argument("--seed",type=int,default=42)
-    stage.add_argument("--source-port",type=int)
+    source_args=stage.add_mutually_exclusive_group()
+    source_args.add_argument("--source-port",type=int)
+    source_args.add_argument("--source-file",type=Path)
     sub.add_parser("status")
     for action in ("activate","rollback"):
         s=sub.add_parser(action)
@@ -110,7 +112,8 @@ def main():
         if a.command=="stage":
             if not 100<=a.customers<=10000:
                 p.error("customers must be 100..10000")
-            source=HttpSource(a.source_port) if a.source_port is not None else MemorySource(generate_book(a.customers,a.seed))
+            from .interchange import FileSource
+            source=FileSource(a.source_file) if a.source_file else HttpSource(a.source_port) if a.source_port is not None else MemorySource(generate_book(a.customers,a.seed))
             result={"staged":r.stage(source),"active":r.active()}
         elif a.command=="status":result=r.status()
         else:result=r.switch(a.revision,None if a.expected=="none" else a.expected,a.command)

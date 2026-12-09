@@ -545,12 +545,16 @@ def main():
     sources=p.add_mutually_exclusive_group()
     sources.add_argument("--source-port",type=int,help="Optional local synthetic snapshot API port")
     sources.add_argument("--snapshot-db",help="Use the active verified snapshot from a local registry")
+    sources.add_argument("--source-file",help="Use a verified synthetic interchange JSON file")
     mode=p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--access-config",help="Owner-only local credentials file")
     mode.add_argument("--demo",action="store_true",help="Explicit unauthenticated synthetic demo mode")
     a=p.parse_args()
     access=Access.from_file(a.access_config) if a.access_config else None
     source=HttpSource(a.source_port) if a.source_port is not None else None
+    if a.source_file:
+        from .interchange import FileSource
+        source=FileSource(a.source_file)
     if a.snapshot_db:
         with Registry(a.snapshot_db) as registry:
             source=registry.pinned_source()
