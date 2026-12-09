@@ -1,0 +1,23 @@
+name: Independent evaluation kit
+on:
+  push:
+    paths:
+      - 'insurflow/evaluation_kit.py'
+      - '.github/workflows/evaluation-kit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m insurflow.evaluation_kit generate evaluation-kit
+      - run: python -m insurflow.evaluation_kit analyse evaluation-kit/assessor/observations.json --output evaluation-kit/assessor/empty-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: independent-evaluation-kit
+          path: evaluation-kit/

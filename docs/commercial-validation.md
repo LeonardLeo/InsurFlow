@@ -59,3 +59,7 @@ Use temporally separated calibration and evaluation data; validate baseline inte
 ## Executive demonstration
 
 Run `python -m insurflow.demo --story --output executive-story.json --html executive-story.html`. The story selects the largest supported recorded fallback category, holds the default strategy and search settings fixed, reports every stress outcome, and challenges the verification engine with four explicitly constructed fixtures. It shows why the proposal must be revised or independently verified, not why a purchase is justified. Suggested discussion: 1 minute problem and boundaries; 2 minutes alternatives and stress; 1 minute roster and pilot challenge; 1 minute evidence required and comparison request.
+
+## Executable decision-assembly exercise
+
+Run `python -m insurflow.evaluation_kit generate evaluation-kit` to create two fixed-seed cases, common precomputed scenario CSVs, participant instructions and separate assessor references, allocation sequences, scoring rubric and empty observation records. Distribute only participant/ to participants. This initial exercise isolates decision assembly from model computation. Cases share a structure but equivalence has not been empirically verified. The paired analyser reports time, completeness, rework and critical flags, retaining incomplete participants; it never declares commercial success. Run `python -m insurflow.evaluation_kit analyse evaluation-kit/assessor/observations.json` after actual observations. No evaluation is performed by generating the kit.
