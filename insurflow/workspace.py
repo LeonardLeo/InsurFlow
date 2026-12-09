@@ -6,7 +6,8 @@ import sqlite3
 from http.cookies import SimpleCookie, CookieError
 from dataclasses import replace
 from functools import lru_cache
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from .http_runtime import BoundedHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from .lifecycle import generate_book
@@ -47,7 +48,7 @@ from .investment_evidence import build_investment_evidence, assess_supplied_pilo
 
 ASSETS = Path(__file__).with_name("web")
 
-def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None, access=None, calculation_cache=True):
+def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None, access=None, calculation_cache=True, *, connection_limit=24, idle_timeout=5):
     if not 100 <= customers <= 10000:
         raise ValueError("customers must be 100..10000")
     adapter=source if source is not None else MemorySource(generate_book(customers,seed))
@@ -550,13 +551,13 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
             else:
                 status,payload=404,{"error":"Not found"}
             self.send_payload(status,json.dumps(payload,allow_nan=False).encode(),"application/json")
-    class WorkspaceServer(ThreadingHTTPServer):
+    class WorkspaceServer(BoundedHTTPServer):
         daemon_threads=False
         def server_close(self):
             super().server_close()
             audit.close()
     try:
-        server=WorkspaceServer(("127.0.0.1",port),Handler)
+        server=WorkspaceServer(("127.0.0.1",port),Handler,connection_limit=connection_limit,idle_timeout=idle_timeout)
         server.calculations=calculations
         return server
     except BaseException:
@@ -568,6 +569,8 @@ def main():
     p.add_argument("--customers",type=int,default=1000)
     p.add_argument("--seed",type=int,default=42)
     p.add_argument("--port",type=int,default=8090)
+    p.add_argument("--connection-limit",type=int,default=24)
+    p.add_argument("--idle-timeout",type=float,default=5)
     p.add_argument("--audit-db",default="insurflow-history.sqlite3",help="Local SQLite investigation history")
     sources=p.add_mutually_exclusive_group()
     sources.add_argument("--source-port",type=int,help="Optional local synthetic snapshot API port")
@@ -585,7 +588,7 @@ def main():
     if a.snapshot_db:
         with Registry(a.snapshot_db) as registry:
             source=registry.pinned_source()
-    with make_server(a.customers,a.seed,a.port,a.audit_db,source=source,access=access) as server:
+    with make_server(a.customers,a.seed,a.port,a.audit_db,source=source,access=access,connection_limit=a.connection_limit,idle_timeout=a.idle_timeout) as server:
         print("InsurFlow workspace: http://127.0.0.1:"+str(server.server_port),flush=True)
         server.serve_forever()
 

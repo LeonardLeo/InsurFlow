@@ -1,0 +1,5 @@
+# Local connection admission
+
+The loopback workspace admits at most 24 concurrent connections by default, with a configurable limit of 2–64. Connections beyond this limit receive a small HTTP 503 response with Retry-After: 2, before a handler thread is created. The listen backlog is 32; operating-system queuing can differ. A configurable socket inactivity timeout (default 5 seconds, range 0.1–30) releases stalled request reads/writes. Handler slots are returned on exit, including exceptions. Shutdown still waits for admitted handlers before closing the audit store.
+
+Run with `--connection-limit 24 --idle-timeout 5`. The separate calculation cache retains its existing admission limits. Connection limits apply to demo and authenticated mode, including legacy routes. They do not impose CPU deadlines or stop a client that continuously trickles bytes, and do not reserve read capacity under saturation. No production load balancer, network deployment or SLA is implied. Tests deliberately fill all slots, check the overload response and retry after release, and verify that an incomplete request times out.
