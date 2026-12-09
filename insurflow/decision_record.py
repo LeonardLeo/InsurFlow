@@ -2,6 +2,7 @@
 from html import escape
 from .evidence import fingerprint
 from .investigation import check_integrity
+from .numerics import PORTABLE,LOGNORMAL_PROFILE
 
 def valid_pilot(plan,pilot):
     return (pilot.get("schema")=="insurflow-investigation-pilot-v1"
@@ -18,12 +19,16 @@ def sensitivity_refs(plan,entries):
     refs=[]
     for e in sorted(entries,key=lambda e:e["id"]):
         r=e["result"]
-        if (r.get("schema")!="insurflow-plan-sensitivity-v1" or r.get("dataset_id")!=plan["dataset_id"]
+        if (r.get("schema") not in ("insurflow-plan-sensitivity-v1","insurflow-plan-sensitivity-v2") or r.get("dataset_id")!=plan["dataset_id"]
             or r.get("plan_id")!=plan["plan_id"] or r.get("investment_evidence_id")!=plan["evidence_id"]
             or r.get("scenario") not in ("base","compound_pressure") or r.get("strategy")!=plan["strategy"]
             or r.get("reference_replayed") is not True
             or r.get("report_id")!=fingerprint({k:v for k,v in r.items() if k!="report_id"})):
             raise ValueError("Invalid sensitivity evidence")
+        if r["schema"]=="insurflow-plan-sensitivity-v2":
+            if plan.get("numerical_profile")!=PORTABLE or r.get("lognormal_profile")!=LOGNORMAL_PROFILE:
+                raise ValueError("Invalid sensitivity numerical profile")
+        elif "lognormal_profile" in r:raise ValueError("Legacy sensitivity cannot declare a new profile")
         reference=next(s["report"] for s in plan["scenarios"] if s["name"]==r["scenario"])
         if r["reference_report_id"]!=reference["report_id"]:
             raise ValueError("Sensitivity reference differs from recorded scenario")

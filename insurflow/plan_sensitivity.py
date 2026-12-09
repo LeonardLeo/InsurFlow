@@ -5,7 +5,7 @@ from .connected_workforce import experiment
 from .investigation import check_integrity
 from .routing_sensitivity import dispatch
 from .workforce import generate,simulate
-from .numerics import LEGACY,arrival_engine
+from .numerics import LEGACY,PORTABLE,LOGNORMAL_PROFILE,arrival_engine,portable_lognormal_arrivals
 from .audit import dataset_identity
 from .evidence import fingerprint
 
@@ -41,7 +41,8 @@ def assess_sensitivity(book,records,plan,scenario="base"):
     strategy=plan["strategy"]
     original=next(o for o in reference["options"] if o["option"]==strategy)
     variants=[]
-    for distribution,arrivals in (("exponential",base_engine),("lognormal",lambda d,s:lognormal_arrivals(d,s,base_engine=base_engine))):
+    lognormal_engine=portable_lognormal_arrivals if profile==PORTABLE else lambda d,s:lognormal_arrivals(d,s,base_engine=base_engine)
+    for distribution,arrivals in (("exponential",base_engine),("lognormal",lognormal_engine)):
         for routing,engine in (("reservation",simulate),("fcfs",dispatch),("home_priority",lambda e,r,d:dispatch(e,r,d,"home_priority"))):
             report=reference if distribution=="exponential" and routing=="reservation" else experiment(book,records,**inputs,_arrivals=arrivals,_queue_engine=engine)
             selected=next(o for o in report["options"] if o["option"]==strategy)
@@ -63,5 +64,9 @@ def assess_sensitivity(book,records,plan,scenario="base"):
                            "Each variant has its own current-operation comparator. Lognormal handling uses log-scale sigma 1; arrival and patience draws remain fixed.",
                            "Home-priority dispatch is a hypothetical stress case, not a proposed policy. These are not independent operational observations.",
                            "A preview is supplementary evidence. Recording it retains the original plan and makes prior reviews historical; it cannot establish deployment readiness."]}
+    if profile==PORTABLE:
+        result["schema"]="insurflow-plan-sensitivity-v2"
+        result["lognormal_profile"]=LOGNORMAL_PROFILE
+        result["limitations"].append("Portable lognormal handling uses a fixed decimal rational inverse-normal approximation and original uniform draws; this is a versioned approximation, not an exact inverse CDF.")
     result["report_id"]=fingerprint(result)
     return result

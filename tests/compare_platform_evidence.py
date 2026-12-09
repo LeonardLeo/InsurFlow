@@ -19,13 +19,13 @@ def main():
         linux=root/("platform-ubuntu-24.04-"+version)
         windows=root/("platform-windows-2022-"+version)
         rows={}
-        for filename in ("legacy-libm-v1.json","decimal-log-v1.json","story.json"):
+        for filename in ("legacy-libm-v1.json","decimal-log-v1.json","story.json","sensitivity-42.json","sensitivity-43.json","sensitivity-71.json"):
             a=linux/filename;b=windows/filename
             diff=differences(json.loads(a.read_text(encoding="utf-8")),json.loads(b.read_text(encoding="utf-8")))
             rows[filename]={"difference_count":len(diff),"differences":diff[:100],"exact_bytes":a.read_bytes()==b.read_bytes()}
         report[version]=rows
     Path("platform-comparison.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     print(json.dumps(report,indent=2))
-    if any(not row[name]["exact_bytes"] for row in report.values() for name in ("decimal-log-v1.json","story.json")):
+    if any(not row[name]["exact_bytes"] for row in report.values() for name in ("decimal-log-v1.json","story.json","sensitivity-42.json","sensitivity-43.json","sensitivity-71.json")):
         raise SystemExit("Portable evidence must match exactly within each Python version")
 if __name__=="__main__":main()
