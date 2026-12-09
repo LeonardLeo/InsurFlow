@@ -11,6 +11,7 @@ from importlib.metadata import version
 from .release_evaluation import verify,COMPLETE_SCHEMA
 from .evaluation_handoff import verify_handoff
 from .evaluation_kit import build_case
+from .installed_identity import verify_installed_files
 
 def replay_case(letter,case,reference):
     seed={"A":42,"B":43}.get(letter)
@@ -30,6 +31,8 @@ def preflight(folder):
     if manifest.get("schema")!=COMPLETE_SCHEMA or manifest.get("version")!=version("insurflow"):
         raise ValueError("Expected complete candidate matching installed version")
     verify(folder,manifest)
+    wheel=folder/("insurflow-"+manifest["version"]+"-py3-none-any.whl")
+    installation=verify_installed_files(wheel,Path(__file__).parent)
     verify_handoff(folder)
     cases=[]
     with ZipFile(folder/"participant-kit.zip") as public,ZipFile(folder/"assessor-kit.zip") as private:
@@ -37,9 +40,10 @@ def preflight(folder):
             case=json.loads(public.read(f"case-{letter}.json"))
             reference=json.loads(private.read(f"reference-{letter}.json"))
             cases.append(replay_case(letter,case,reference))
-    return {"schema":"insurflow-evaluation-preflight-v1","status":"setup_replayed","commit":manifest["commit"],
-            "version":manifest["version"],"cases":cases,"participant_observations":0,
+    return {"schema":"insurflow-evaluation-preflight-v2","status":"setup_replayed","commit":manifest["commit"],
+            "version":manifest["version"],"installation":installation,"cases":cases,"participant_observations":0,
             "limitations":["Manifest identity is not publisher authentication.",
+                           "Source and asset comparison is not bytecode, interpreter or environment attestation.",
                            "Replaying the packaged models is not independent model calibration.",
                            "No participant task, timing or commercial evaluation was performed.",
                            "Check the live workspace dataset and plan identities before each timed period."]}
