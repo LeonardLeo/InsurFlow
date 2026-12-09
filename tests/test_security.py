@@ -251,3 +251,35 @@ class SecureWorkspaceTests(unittest.TestCase):
         self.assertEqual(v["audit"]["actor"],"analyst")
         result,_=self.request("/api/investigation?id="+str(v["audit"]["id"]),role="viewer")
         self.assertEqual(result["plan"],r)
+    def test_guided_review_lifecycle(self):
+        from insurflow.connected_workforce import example_inputs
+        from insurflow.investigation import template
+        from insurflow.evidence import fingerprint
+        x=example_inputs();x["demand"]["contacts"]=40
+        x["gates"].update(min_service=0,max_abandonment=1,max_annual_cost_change=10000000,max_missed_break_minutes=4800,max_resolution_loss_pp=2)
+        req={"inputs":x,"strategy":"combined","stress":.2}
+        self.request("/api/roster-search",{"inputs":x,"strategy":"combined","stress":.2,"budget":2},role="viewer",expected=403)
+        plan,_=self.request("/api/investigation-plan",req,role="analyst")
+        saved,_=self.request("/api/investigation-plan",{**req,"evidence_id":plan["evidence_id"]},role="analyst",expected=201)
+        i=saved["audit"]["id"]
+        def record_pilot(scenario):
+            body={"investigation_id":i,"csv":template(plan,scenario)}
+            result,_=self.request("/api/investigation-pilot",body,role="analyst")
+            result,_=self.request("/api/investigation-pilot",{**body,"evidence_id":result["evidence_id"]},role="analyst",expected=201)
+            return result["audit"]["id"]
+        pilot=record_pilot("safe")
+        review={"investigation_id":i,"pilot_id":pilot,"verdict":"candidate_for_further_review","note":"Synthetic planning only."}
+        self.request("/api/investigation-review",review,role="analyst",expected=403)
+        self.request("/api/investigation-review",review,role="viewer",expected=403)
+        r,_=self.request("/api/investigation-review",review,role="reviewer",expected=201)
+        self.assertEqual(r["audit"]["actor"],"reviewer")
+        path="/api/investigation-brief?format=json&id="+str(i)
+        b,_=self.request(path,role="viewer")
+        self.assertEqual(b["status"],"candidate_for_further_review")
+        self.assertEqual(b["bundle_id"],fingerprint({k:v for k,v in b.items() if k!="bundle_id"}))
+        record_pilot("harm")
+        b,_=self.request(path,role="viewer")
+        self.assertEqual(b["status"],"review_outdated")
+        self.request("/api/investigation-review",review,role="reviewer",expected=422)
+        r,_=self.request("/api/investigation-review",{**review,"verdict":"needs_work"},role="reviewer",expected=201)
+        self.assertEqual(r["status"],"needs_work")

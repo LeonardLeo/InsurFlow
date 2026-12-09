@@ -2,7 +2,7 @@
 function investigationWorkbench(d){
  const root=node("section",null,"investigation-workbench"),steps=node("div",null,"investigation-steps"),body=node("div",null,"investigation-body");
  const names=["Discover","Design","Challenge","Verify"];
- let stage=0,inputs=JSON.parse(JSON.stringify(d.inputs)),selected=null,plan=null,recordId=null,pilot=null,csv=null;
+ let stage=0,inputs=JSON.parse(JSON.stringify(d.inputs)),selected=null,plan=null,recordId=null,pilot=null,csv=null,chosenStrategy="combined",stressValue=.2;
  const heading=(title,description)=>{body.replaceChildren(node("div","STAGE "+(stage+1)+" / 4","eyebrow"),node("h2",title),node("p",description,"note"));};
  const action=(title,fn,secondary=false)=>{const b=node("button",title,secondary?"secondary-action":"action");b.type="button";b.addEventListener("click",fn);return b;};
  const error=(status,e)=>{status.textContent=e.message;status.dataset.state="error";};
@@ -15,19 +15,19 @@ function investigationWorkbench(d){
   const grid=node("div",null,"investigation-priorities");
   for(const item of d.priorities.priorities){
    const card=node("article",null,"investigation-priority");card.append(node("span","PRIORITY "+item.rank,"eyebrow"),node("h3",label(item.reason)),node("strong",num(item.contact_minutes/60)+" hours"),node("p",num(item.cases)+" cases / "+num(item.policies)+" policies","note"),node("p",item.investigation,"note"),node("p","Support cohort: "+num(item.cohorts.support.affected)+" / "+num(item.cohorts.support.digital_starts)+" digital starts ("+pct(item.cohorts.support.rate)+")","note"));
-   if(item.model_available)card.append(action("Investigate "+label(item.reason),()=>{selected=item;inputs.reason=item.reason;plan=null;recordId=null;pilot=null;render(1);}));
+   if(item.model_available)card.append(action("Investigate "+label(item.reason),()=>{selected=item;inputs=JSON.parse(JSON.stringify(d.inputs));inputs.reason=item.reason;chosenStrategy="combined";stressValue=.2;plan=null;recordId=null;pilot=null;render(1);}));
    else card.append(node("p","Instrumentation required","note"));grid.append(card);
   }
   body.append(grid);
   if(d.history.length){
    const box=node("section",null,"investigation-resume"),[l,s]=fieldSelect("resume-investigation","Recorded investigation",d.history.map(x=>[String(x.id),"#"+x.id+" / "+label(x.reason)+" / "+label(x.status)])),status=node("p",null,"note");
-   box.append(node("h3","Resume recorded work"),l,action("Open recorded investigation",async()=>{try{const r=await fetch("/api/investigation?id="+s.value),v=await r.json();if(!r.ok)throw Error(v.error);plan=v.plan;inputs=JSON.parse(JSON.stringify(plan.inputs));selected=plan.workload;recordId=Number(s.value);pilot=v.pilots[0]?.result||null;render(3);}catch(e){error(status,e);}}),status);body.append(box);
+   box.append(node("h3","Resume recorded work"),l,action("Open recorded investigation",async()=>{try{const r=await fetch("/api/investigation?id="+s.value),v=await r.json();if(!r.ok)throw Error(v.error);plan=v.plan;inputs=JSON.parse(JSON.stringify(plan.inputs));chosenStrategy=plan.strategy;stressValue=plan.stress;selected=plan.workload;recordId=Number(s.value);pilot=v.pilots[0]?.result||null;render(3);}catch(e){error(status,e);}}),status);body.append(box);
   }
  }
  function design(){
   heading("Design a response",label(selected.reason)+" / "+num(selected.contact_minutes/60)+" recorded fallback hours. Compare technology and workforce changes under four operating conditions.");
   const form=node("form"),grid=node("div",null,"assumption-grid"),controls={};
-  const [sl,strategy]=fieldSelect("investigation-strategy","Selected strategy",[["combined","Technology and roster"],["digital_only","Technology only"],["roster_only","Roster only"]]);grid.append(sl);
+  const [sl,strategy]=fieldSelect("investigation-strategy","Selected strategy",[["combined","Technology and roster"],["digital_only","Technology only"],["roster_only","Roster only"]]);strategy.value=chosenStrategy;grid.append(sl);
   function field(group,k,title,min,max,step){const [l,i]=fieldNumber(title,inputs[group][k],min,max,step);grid.append(l);controls[group+"."+k]=i;}
   for(const [k,t,min,max,step] of [["contacts","Daily contacts",0,1000,1],["home_share","Home contact share",0,1,.01],["home_handle","Home handling minutes",.1,80,.1],["motor_handle","Motor handling minutes",.1,80,.1],["patience","Mean patience minutes",.1,120,.1],["target","Answer target minutes",0,120,.1],["hourly_cost","Hourly cost (£)",0,500,.1]])field("demand",k,t,min,max,step);
   for(const [k,t,min,max,step] of [["reach","General reach",0,1,.01],["support_reach","Support cohort reach",0,1,.01],["success","Digital success",0,1,.01],["extra_failure_risk","Additional resolution risk",0,1,.001],["review_minutes","Review minutes",0,120,.1],["investment","Investment (£)",0,6000000,1],["monthly_cost","Monthly technology cost (£)",0,600000,1]])field("intervention",k,t,min,max,step);
@@ -35,12 +35,27 @@ function investigationWorkbench(d){
   for(const k of ["home","motor"])field("servicing_share",k,label(k)+" servicing share",0,1,.01);
   const [annualLabel,annual]=fieldNumber("Annual representative shifts",inputs.annual_shifts,1,366,1);grid.append(annualLabel);
   const [profileLabel,profile]=fieldSelect("investigation-profile","Demand profile",["uniform","morning_peak","split_peak"].map(k=>[k,label(k)]));profile.value=inputs.demand.profile;grid.append(profileLabel);
-  const [stressLabel,stress]=fieldNumber("Adverse scenario magnitude (0–0.5)",.2,0,.5,.01);grid.append(stressLabel);
+  const [stressLabel,stress]=fieldNumber("Adverse scenario magnitude (0–0.5)",stressValue,0,.5,.01);grid.append(stressLabel);
   const a=rosterEditor("Investigation baseline",inputs.baseline),b=rosterEditor("Investigation proposal",inputs.proposal),pair=node("div",null,"roster-editors");pair.append(a.element,b.element);
   const settings=node("details",null,"roster-settings");settings.append(node("summary","Edit model assumptions and teams"),grid,pair);
   const status=node("p",null,"note"),run=node("button","Run planning and stress tests","action");run.type="submit";status.setAttribute("role","status");
-  form.append(settings,node("p","Current design: "+num(inputs.demand.contacts)+" contacts/day, "+num(inputs.annual_shifts)+" annual shifts. Open assumptions to inspect or change the rosters and transfer rates.","note"),run,status);body.append(form,action("Back to priorities",()=>render(0),true));
-  form.addEventListener("submit",async e=>{e.preventDefault();for(const [path,i] of Object.entries(controls)){const [g,k]=path.split(".");inputs[g][k]=Number(i.value);}inputs.baseline=a.read();inputs.proposal=b.read();inputs.annual_shifts=Number(annual.value);inputs.demand.profile=profile.value;const data={inputs,strategy:strategy.value,stress:Number(stress.value)};
+  const searchOut=node("div");searchOut.id="guided-search-result";
+  function readDesign(){for(const [path,i] of Object.entries(controls)){const [g,k]=path.split(".");inputs[g][k]=Number(i.value);}inputs.baseline=a.read();inputs.proposal=b.read();inputs.annual_shifts=Number(annual.value);inputs.demand.profile=profile.value;chosenStrategy=strategy.value;stressValue=Number(stress.value);return {inputs,strategy:chosenStrategy,stress:stressValue};}
+  const searchButton=action("Search roster alternatives",async()=>{
+    if(!form.reportValidity())return;
+    const data=readDesign();
+    if(data.strategy==="digital_only"){status.textContent="Choose a strategy that changes the roster before searching.";return;}
+    const locked=[...form.querySelectorAll("input,select,button")],states=locked.map(v=>v.disabled);locked.forEach(v=>v.disabled=true);searchOut.replaceChildren();delete searchOut.dataset.state;status.textContent="Searching a bounded roster neighbourhood and screening the selected candidate…";
+    try{
+      const r=await evidenceRequest("/api/roster-search",{...data,budget:4});
+      searchOut.append(node("h3",label(r.status)),node("p",r.evaluated+" of "+r.neighbourhood_size+" neighbouring rosters evaluated. Selection is based on all stress checks, then worst annual cost.","note"),table("Roster alternatives",["Change","Unmet checks","Worst service","Worst annual cost"],r.candidates.map(v=>[v.name,num(v.checks_failed),pct(v.worst_service),moneyExact(v.worst_cost_change)])));
+      if(r.selected){searchOut.append(node("p","Selected: "+r.selected.name+". Holdout: "+label(r.holdout.status),"note"));if(r.status==="candidate_for_further_review")searchOut.append(action("Use screened roster",()=>{inputs.proposal=JSON.parse(JSON.stringify(r.selected.proposal));render(1);}));}
+      searchOut.append(action("Export roster search",()=>exportFile("roster-search-"+r.search_id.slice(0,12)+".json",r.rawEvidence),true),node("p",r.limitations.join(" "),"note"));searchOut.dataset.state="loaded";status.textContent="Search complete. A new planning investigation is required before recording.";
+    }catch(e){error(status,e);searchOut.dataset.state="error";}finally{locked.forEach((v,i)=>v.disabled=states[i]);applyRole();}
+  },true);
+  form.append(settings,node("p","Current design: "+num(inputs.demand.contacts)+" contacts/day, "+num(inputs.annual_shifts)+" annual shifts. Open assumptions to inspect or change the rosters and transfer rates.","note"),run,searchButton,status,searchOut);body.append(form,action("Back to priorities",()=>render(0),true));
+  form.addEventListener("input",()=>{searchOut.replaceChildren();delete searchOut.dataset.state;});
+  form.addEventListener("submit",async e=>{e.preventDefault();const data=readDesign();
    const controlsToLock=[...form.querySelectorAll("input,select,button")],states=controlsToLock.map(v=>v.disabled);controlsToLock.forEach(v=>v.disabled=true);status.textContent="Evaluating baseline and adverse scenarios…";
    try{plan=await evidenceRequest("/api/investigation-plan",data);recordId=null;pilot=null;render(2);}catch(e){error(status,e);}finally{controlsToLock.forEach((v,i)=>v.disabled=states[i]);applyRole();}
   });

@@ -374,3 +374,18 @@ class WorkspaceTests(unittest.TestCase):
         resumed=self.read("/api/investigation?id="+str(i))
         self.assertEqual(resumed["pilots"][0]["result"],pilot)
         self.assertIn(i,[r["id"] for r in self.read("/api/investigation")["history"]])
+    def test_guided_decision_brief_and_search(self):
+        from insurflow.evidence import fingerprint
+        x=self.read("/api/investigation")["inputs"]
+        x["demand"]["contacts"]=40
+        x["gates"]["max_annual_cost_change"]=-100000000
+        r=self.post("/api/roster-search",{"inputs":x,"strategy":"combined","stress":.2,"budget":2},expected=200)
+        self.assertEqual(r["status"],"no_feasible_candidate")
+        self.assertEqual(r["search_id"],fingerprint({k:v for k,v in r.items() if k!="search_id"}))
+        req={"inputs":x,"strategy":"combined","stress":.2}
+        plan=self.post("/api/investigation-plan",req,expected=200)
+        saved=self.post("/api/investigation-plan",{**req,"evidence_id":plan["evidence_id"]},expected=201)
+        brief=self.read("/api/investigation-brief?format=json&id="+str(saved["audit"]["id"]))
+        self.assertEqual(brief["plan"],plan)
+        self.assertEqual(brief["bundle_id"],fingerprint({k:v for k,v in brief.items() if k!="bundle_id"}))
+        self.assertEqual(brief["status"],"review_pending")

@@ -155,3 +155,7 @@ Capacity planning includes a paired roster workbench alongside the original fixe
 Build an installable wheel with `python -m build --wheel` (install the build tool first). The installed entry points are `insurflow-workspace --demo` and `insurflow-demo --output executive-demo.json`. CI installs the wheel outside the checkout and exercises its packaged assets. No package has been published to PyPI.
 
 See [guided investigation methodology](docs/guided-investigation.md) for the new connected evidence lifecycle and boundaries.
+
+### Guided review and roster search
+
+Authenticated reviewer accounts can assess recorded guided investigations. The review is tied to the complete linked pilot set at the time of review; later evidence makes it outdated. Export a printable HTML management brief or the complete fingerprinted JSON decision record. Demo mode does not create reviewer assessments. The optional roster search evaluates a limited neighbourhood of break, shift and flexible-headcount changes and screens the selected feasible candidate with separate simulation seeds. It never authorises staffing changes. See [guided investigation](docs/guided-investigation.md).
