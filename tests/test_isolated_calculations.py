@@ -38,7 +38,7 @@ class IsolatedCalculationTests(unittest.TestCase):
         s=example_plan();s["demand"]["contacts"]=30
         cases=[
             ("investigation",{"inputs":x,"strategy":"combined","stress":.2}),
-            ("roster-search",{"inputs":x,"strategy":"combined","stress":.2,"budget":1}),
+            ("roster-search",{"inputs":x,"strategy":"combined","stress":.2,"budget":2}),
             ("plan-sensitivity",{"plan":plan,"scenario":"base"}),
             ("connected-workforce",x),
             ("workforce",w),
@@ -65,7 +65,7 @@ class IsolatedCalculationTests(unittest.TestCase):
         self.assertEqual(runner.stats()["expired"],1)
         runner.deadline=90
         x=fixture();x["demand"]["contacts"]=10
-        self.assertEqual(runner.run("workforce",{},[],42,x),dispatch("workforce",{},[],42,x))
+        self.assertEqual(runner.run("workforce",{},[],42,x),json.loads(json.dumps(dispatch("workforce",{},[],42,x),allow_nan=False)))
         self.assertEqual(runner.stats()["completed"],1)
 
     def test_crash_and_corrupt_envelope_fail_closed(self):
@@ -167,4 +167,23 @@ class IsolatedWorkspaceTests(unittest.TestCase):
                 retry=request(path,different)
                 self.assertNotEqual(retry["evidence_id"],plan["evidence_id"])
                 self.assertEqual(server.calculation_executor.stats()["completed"],2)
+                # A direct workforce request occupies the worker; an unrelated
+                # model must reject while a normal authenticated read still works.
+                entered,release=Event(),Event()
+                def gated(command,**kwargs):
+                    entered.set()
+                    if not release.wait(10):raise RuntimeError("test gate expired")
+                    return original(command,**kwargs)
+                w=fixture();w["demand"]["contacts"]=10
+                with patch("insurflow.isolated_calculations.subprocess.run",side_effect=gated):
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        job=pool.submit(request,"/api/workforce",w)
+                        try:
+                            self.assertTrue(entered.wait(5))
+                            request("/api/connected-workforce",x,status=503)
+                            self.assertEqual(request("/api/overview",token=viewer)["record_counts"]["customers"],1000)
+                        finally:release.set()
+                        self.assertIn("report_id",job.result(30))
+                self.assertEqual(server.calculation_executor.stats()["rejected"],1)
+                self.assertEqual(server.calculation_executor.stats()["active"],0)
             finally:server.shutdown();thread.join()

@@ -91,7 +91,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
     @lru_cache(maxsize=12)
     def evidence(reason,option):
         return build_dossier(imported,records,reason,option,runs=30,seed=seed)
-    calculations=CalculationCache(enabled=calculation_cache)
+    calculations=CalculationCache(enabled=calculation_cache,waiter_limit=4 if isolated_calculations else 12)
     if type(isolated_calculations) is not bool:raise ValueError("Invalid calculation execution mode")
     executor=IsolatedCalculations(calculation_workers,calculation_deadline) if isolated_calculations else None
     def execute(operation,inputs,local):
