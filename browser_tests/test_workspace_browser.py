@@ -7,7 +7,6 @@ import pytest
 from playwright.sync_api import sync_playwright, expect
 from insurflow.workspace import make_server
 
-@pytest.fixture(scope="module")
 def navigate(page,view):
     selector=page.locator("#mobile-workspace")
     if selector.is_visible():
@@ -17,6 +16,7 @@ def navigate(page,view):
         page.locator('button[data-view="'+view+'"]').click()
 
 
+@pytest.fixture(scope="module")
 def base_url():
     with make_server(customers=1000, port=0) as server:
         thread=threading.Thread(target=server.serve_forever,daemon=True)
@@ -39,6 +39,9 @@ def test_workspaces(base_url):
             page.goto(base_url)
             if name=="mobile":
                 assert page.locator("nav").bounding_box()["height"] <= 80
+                expect(page.locator("#mobile-workspace")).to_be_visible()
+                assert page.locator("#mobile-workspace option").count()==10
+                assert page.locator("nav").evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
             for view in ("overview","diagnosis","decisions","integration"):
                 navigate(page,view)
                 expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
