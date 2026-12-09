@@ -14,7 +14,7 @@ function applyRole(){
  if(!accessContext.secure||!accessContext.identity)return;
  const role=accessContext.identity.role;
  const recordNames=new Set(["Record dossier","Record investment case","Record supplied pilot","Record pilot evidence","Run reconciliation"]);
- const modelNames=new Set(["Preview investment evidence","Evaluate supplied observations","Preview hypothetical amendment","Search feasible combinations"]);
+ const modelNames=new Set(["Preview investment evidence","Evaluate supplied observations","Preview hypothetical amendment","Search feasible combinations","Compare intraday rosters"]);
  for(const b of document.querySelectorAll("#content button")){
   const name=b.textContent.trim();
   if((role!=="analyst"&&recordNames.has(name))||(role==="viewer"&&modelNames.has(name))){
