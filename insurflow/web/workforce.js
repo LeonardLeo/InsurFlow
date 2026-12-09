@@ -69,6 +69,7 @@ function workforceResults(d){
  return out;
 }
 function workforcePanel(){
+ if(readOnlyViewer())return readOnlyPanel("workforce-panel","Intraday roster analysis","New roster calculations require an analyst or reviewer. Inspect recorded investment evidence in Guided investigation.");
  const p=node("section",null,"panel workforce-panel"),form=node("form"),demandFields=node("div",null,"assumption-grid"),gatesFields=node("div",null,"assumption-grid"),out=node("div"),status=node("p",null,"note");
  out.id="workforce-result";status.setAttribute("role","status");
  p.append(node("div","INTRADAY WORKFORCE","eyebrow"),node("h2","Design and compare team rosters"),node("p","Compare the same contacts under two staffing plans. The operating day is 08:00–16:00. Equal break start and end means no scheduled break.","note"));

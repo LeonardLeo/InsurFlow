@@ -122,6 +122,7 @@ def test_authenticated_workflow():
                 with page.expect_download() as decision:
                     page.get_by_role("button",name="Export complete decision record").click()
                 report=json.loads(decision.value.path().read_text(encoding="utf-8"))
+                assert report["plan"]["numerical_profile"]=="decimal-log-v1"
                 assert report["bundle_id"]==fingerprint({k:v for k,v in report.items() if k!="bundle_id"})
                 assert report["reviews"][0]["actor"]=="reviewer"
                 assert len(report["sensitivities"])==2
@@ -141,13 +142,19 @@ def test_authenticated_workflow():
                 page.screenshot(path=str(out/"secure-login-mobile.png"))
                 login(page,base,"viewer")
                 navigate(page,"integration")
-                expect(page.get_by_role("button",name="Run reconciliation")).to_be_disabled()
+                expect(page.get_by_role("button",name="Run reconciliation")).to_have_count(0)
+                expect(page.get_by_role("heading",name="Recorded integration investigations")).to_be_visible()
                 expect(page.get_by_role("heading",name="Investigation integrity")).to_be_visible()
                 assert page.request.post(base+"/api/incident",data={"fault":"healthy"},headers={"Origin":base}).status==403
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.screenshot(path=str(out/"secure-viewer-mobile.png"),full_page=True)
                 navigate(page,"staffing")
-                expect(page.get_by_role("button",name="Compare intraday rosters")).to_be_disabled()
+                expect(page.get_by_role("button",name="Compare intraday rosters")).to_have_count(0)
+                expect(page.get_by_role("button",name="Run staffing comparison")).to_have_count(0)
+                navigate(page,"joint")
+                expect(page.get_by_role("button",name="Compare investment strategies")).to_have_count(0)
+                expect(page.get_by_role("button",name="Run connected comparison")).to_have_count(0)
+                expect(page.get_by_role("heading",name="Recorded investment cases")).to_be_visible()
                 navigate(page,"investigation")
                 page.get_by_role("button",name="Open recorded investigation").click()
                 expect(page.locator(".guided-review-panel")).to_contain_text("Review state: needs work",timeout=30000)

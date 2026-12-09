@@ -10,11 +10,14 @@ async function sessionContext(){
  applyRole();
  }catch(err){$("session-context").textContent="Session unavailable";}
 }
+function readOnlyViewer(){return accessContext.secure&&accessContext.identity?.role==="viewer";}
+function readOnlyPanel(className,title,copy,historyKind){const p=node("section",null,"panel "+className);p.append(node("h2",title),node("p",copy,"note"));if(historyKind)refreshHistory(historyKind,p);return p;}
 function applyRole(){
  if(!accessContext.secure||!accessContext.identity)return;
+ if(readOnlyViewer())$("custom-settings").hidden=true;
  const role=accessContext.identity.role;
  const recordNames=new Set(["Record dossier","Record investment case","Record supplied pilot","Record pilot evidence","Run reconciliation","Record investigation","Record investigation pilot","Record sensitivity evidence"]);
- const modelNames=new Set(["Preview investment evidence","Evaluate supplied observations","Preview hypothetical amendment","Search feasible combinations","Compare intraday rosters","Run connected comparison","Run planning and stress tests","Evaluate supplied pilot","Search roster alternatives","Run recorded sensitivity"]);
+ const modelNames=new Set(["Preview investment evidence","Evaluate supplied observations","Preview hypothetical amendment","Search feasible combinations","Compare intraday rosters","Run connected comparison","Run planning and stress tests","Evaluate supplied pilot","Search roster alternatives","Run recorded sensitivity","Build evidence dossier","Run staffing comparison","Compare investment strategies"]);
  for(const b of document.querySelectorAll("#content button")){
   const name=b.textContent.trim();
   if((role!=="analyst"&&recordNames.has(name))||(role==="viewer"&&modelNames.has(name))){

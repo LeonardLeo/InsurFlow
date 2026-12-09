@@ -204,11 +204,13 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     return self.json_response(201,{**result,"audit":entry})
                 if u.path in ("/api/investigation-plan","/api/investigation-pilot"):
                     required={"inputs","strategy","stress"} if u.path=="/api/investigation-plan" else {"investigation_id","csv"}
-                    if set(q) not in (required,required|{"evidence_id"}):
+                    optional={"evidence_id","numerical_profile"} if u.path=="/api/investigation-plan" else {"evidence_id"}
+                    if not required<=set(q) or set(q)-required-optional:
                         raise ValueError("Invalid investigation request")
                     if u.path=="/api/investigation-plan":
                         kind="investigation"
                         request={k:q[k] for k in ("inputs","strategy","stress")}
+                        if "numerical_profile" in q:request["numerical_profile"]=q["numerical_profile"]
                         result=calculations.calculate("investigation",request,lambda x:build_investigation(book,records,**x,runs=20,seed=seed))
                     else:
                         kind="investigation_pilot"
@@ -315,6 +317,11 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 return self.send_payload(200,(ASSETS/"login.html").read_bytes(),"text/html; charset=utf-8")
             if u.path.startswith("/api/") and self.authorise("read") is None:
                 return
+            # Default illustrative reports remain readable, custom GET modelling requires permission.
+            model_get=(u.path in ("/api/evidence","/api/incident") or
+                       (u.path in ("/api/staffing","/api/joint") and bool(u.query)) or
+                       (u.path=="/api/decisions" and bool(set(parse_qs(u.query,keep_blank_values=True))-{"reason"})))
+            if model_get and self.authorise("model") is None:return
             if u.path=="/api/audit-checkpoint":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)

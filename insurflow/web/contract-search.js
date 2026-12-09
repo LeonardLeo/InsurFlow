@@ -24,6 +24,7 @@ function contractPanel(){
  b.addEventListener("click",async()=>{const id=++token;b.disabled=true;s.disabled=true;delete detail.dataset.state;status.textContent="Loading contract…";
  try{const res=await fetch("/api/contracts?policy_id="+encodeURIComponent(s.value)),r=await res.json();if(!res.ok)throw Error(r.error);if(id!==token)return;
  show(r);
+ if(readOnlyViewer()){detail.dataset.state="loaded";status.textContent="Read-only contract projection loaded.";return;}
  const form=node("form",null,"contract-form"),g=node("div",null,"assumption-grid");
  const dateLabel=node("label","Effective date"),when=node("input");when.type="date";when.required=true;when.min=r.policy.start;const end=new Date(r.policy.end+"T00:00:00Z");end.setUTCDate(end.getUTCDate()-1);when.max=end.toISOString().slice(0,10);when.value=r.policy.start;dateLabel.append(when);
  const [pl,premium]=fieldNumber("New annual premium (£)",r.initial.annual_premium_pence/100,0,1000000,.01);
@@ -44,6 +45,7 @@ function contractPanel(){
  return p;
 }
 function stressPanel(d){
+ if(readOnlyViewer())return readOnlyPanel("stress-panel","Stress and search evidence","New model searches require an analyst or reviewer. Inspect the recorded guided investigation.");
  const p=node("section",null,"panel stress-panel");
  p.append(node("div","ROBUST DECISION SEARCH","eyebrow"),node("h2","Find feasible staffing and technology combinations"),node("p","Search a bounded staffing grid under base conditions, demand pressure, technology underperformance and both pressures together. All gates must pass in all four scenarios.","note"));
  const f=node("form"),g=node("div",null,"assumption-grid"),l=node("label","Candidate staffing levels (comma separated)"),agents=node("input");

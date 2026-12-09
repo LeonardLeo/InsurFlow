@@ -347,3 +347,21 @@ class SecureWorkspaceTests(unittest.TestCase):
         self.request("/api/plan-sensitivity",{**req,"investigation_id":True},role="analyst",expected=422)
         same,_=self.request("/api/plan-sensitivity",req,role="analyst")
         self.assertEqual(same,result)
+    def test_legacy_get_model_permission(self):
+        for path in ("/api/staffing?contacts=20","/api/joint?contacts=20","/api/decisions?reason=address_lookup&reach=0.5",
+                     "/api/evidence?reason=address_lookup&option=digital_repair","/api/incident?fault=healthy"):
+            self.request(path,role="viewer",expected=403)
+        for path in ("/api/staffing","/api/joint","/api/decisions?reason=address_lookup","/api/history?kind=decision"):
+            self.request(path,role="viewer")
+        self.request("/api/staffing?contacts=20",role="reviewer")
+    def test_portable_investigation_preview_and_record(self):
+        from insurflow.connected_workforce import example_inputs
+        x=example_inputs();x["demand"]["contacts"]=30
+        q={"inputs":x,"strategy":"combined","stress":.2,"numerical_profile":"decimal-log-v1"}
+        p,_=self.request("/api/investigation-plan",q,role="analyst")
+        self.assertEqual(p["numerical_profile"],"decimal-log-v1")
+        self.request("/api/investigation-plan",{**q,"numerical_profile":"unknown"},role="analyst",expected=422)
+        self.request("/api/investigation-plan",{k:v for k,v in {**q,"evidence_id":p["evidence_id"]}.items() if k!="numerical_profile"},role="analyst",expected=422)
+        saved,_=self.request("/api/investigation-plan",{**q,"evidence_id":p["evidence_id"]},role="analyst",expected=201)
+        r,_=self.request("/api/investigation?id="+str(saved["audit"]["id"]),role="viewer")
+        self.assertEqual(r["plan"],p)

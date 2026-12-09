@@ -23,6 +23,7 @@ function executiveExport(actions,investmentId,pilotId,status){
  actions.append(b);
 }
 function investmentEvidencePanel(d){
+ if(readOnlyViewer())return readOnlyPanel("investment-evidence","Recorded investment cases","Inspect the retained investment history.","investment");
  const p=node("section",null,"panel investment-evidence");
  p.append(node("div","INVESTMENT RECORD","eyebrow"),node("h2","Preserve this business case"),
  node("p","Capture the exact model inputs from the comparison above and set decision thresholds. Thresholds are illustrative and can be changed.","note"));
@@ -65,6 +66,7 @@ function investmentEvidencePanel(d){
  return p;
 }
 function suppliedPilotPanel(){
+ if(readOnlyViewer())return readOnlyPanel("supplied-pilot","Recorded supplied observations","New pilot assessments require an analyst or reviewer.","supplied_pilot");
  const p=node("section",null,"panel supplied-pilot");
  p.append(node("div","SUPPLIED OBSERVATIONS","eyebrow"),node("h2","Evaluate a separately supplied pilot"),
  node("p","Use synthetic observations only. This evaluator does not generate treatment effects from planning assumptions. It cannot verify the origin of the file or the assignment of policies.","note"));

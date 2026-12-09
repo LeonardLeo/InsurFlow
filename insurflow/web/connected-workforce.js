@@ -1,5 +1,6 @@
 "use strict";
 function connectedWorkforcePanel(){
+ if(readOnlyViewer())return readOnlyPanel("connected-workforce-panel","Connected workforce analysis","New modelling requires an analyst or reviewer. Recorded decisions remain available in Guided investigation.");
  const p=node("section",null,"panel connected-workforce-panel"),status=node("p","Loading experiment defaults…","note"),out=node("div");
  out.id="connected-workforce-result";status.setAttribute("role","status");
  p.append(node("div","CONNECTED INVESTMENT","eyebrow"),node("h2","Evaluate technology and intraday staffing together"),node("p","Four strategies use the same generated demand and linked servicing evidence. Diverted contacts are not assumed to be resolved.","note"),status,out);

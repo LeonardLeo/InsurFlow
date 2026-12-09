@@ -21,6 +21,7 @@ function priorityPanel(){
 }
 
 function evidencePanel(reason){
+ if(readOnlyViewer())return readOnlyPanel("evidence-panel","Recorded decision dossiers","New modelling is not available in the viewer role.","decision");
  const p=node("section",null,"panel evidence-panel");p.append(node("div","DECISION RECORD","eyebrow"),node("h2","Build a decision dossier"),node("p","Link a recorded problem to a predefined intervention, a matching simulated pilot and an evidence record. This does not approve a deployment.","note"));
  const l=node("label","Planning option"),s=node("select"),out=node("div"),status=node("p",null,"note");s.id="evidence-option";l.htmlFor=s.id;
  for(const k of ["digital_repair","assisted_digital","combined"]){const o=node("option",label(k));o.value=k;s.append(o);}
