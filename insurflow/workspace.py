@@ -30,6 +30,7 @@ from .connected_workforce import experiment as connected_workforce, example_inpu
 from .investigation import build as build_investigation, assess as assess_investigation, template as investigation_template
 from .decision_record import review as review_investigation, bundle as decision_bundle, html_brief
 from .roster_search import search as roster_search
+from .computation import CalculationCache,CalculationBusy
 from .portfolio import joint_experiment
 from .scenario import Intervention
 from .ledger import report as ledger_report
@@ -44,7 +45,7 @@ from .investment_evidence import build_investment_evidence, assess_supplied_pilo
 
 ASSETS = Path(__file__).with_name("web")
 
-def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None, access=None):
+def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None, access=None, calculation_cache=True):
     if not 100 <= customers <= 10000:
         raise ValueError("customers must be 100..10000")
     adapter=source if source is not None else MemorySource(generate_book(customers,seed))
@@ -83,6 +84,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
     @lru_cache(maxsize=12)
     def evidence(reason,option):
         return build_dossier(imported,records,reason,option,runs=30,seed=seed)
+    calculations=CalculationCache(enabled=calculation_cache)
     audit=SealedAudit(audit_db,access.audit_key) if access else AuditStore(audit_db)
     class Handler(BaseHTTPRequestHandler):
         def allowed_hosts(self):
@@ -171,7 +173,9 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 if u.path=="/api/roster-search":
                     if set(q)!={"inputs","strategy","stress","budget"}:
                         raise ValueError("Invalid roster search request")
-                    return self.json_response(200,roster_search(book,records,**q,seed=seed,runs=10))
+                    result=calculations.calculate("roster-search",q,lambda x:roster_search(book,records,**x,seed=seed,runs=10))
+                    if self.authorise("model") is None:return
+                    return self.json_response(200,result)
                 if u.path=="/api/investigation-review":
                     if not access or set(q)!={"investigation_id","pilot_id","verdict","note"}:
                         raise ValueError("Authenticated reviewer required")
@@ -187,11 +191,14 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         raise ValueError("Invalid investigation request")
                     if u.path=="/api/investigation-plan":
                         kind="investigation"
-                        result=build_investigation(book,records,q["inputs"],q["strategy"],q["stress"],runs=20,seed=seed)
+                        request={k:q[k] for k in ("inputs","strategy","stress")}
+                        result=calculations.calculate("investigation",request,lambda x:build_investigation(book,records,**x,runs=20,seed=seed))
                     else:
                         kind="investigation_pilot"
                         plan=audit.get(dataset_id,"investigation",q["investigation_id"])
                         result=assess_investigation(plan,q["csv"])
+                    identity=self.authorise(action)
+                    if identity is None:return
                     if "evidence_id" not in q:
                         return self.json_response(200,result)
                     if result["evidence_id"]!=q["evidence_id"]:
@@ -253,7 +260,9 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     result=verification(q["reason"])
                 entry=self.record(kind,result,identity)
                 self.send_payload(201,json.dumps({**result,"audit":entry},allow_nan=False).encode(),"application/json")
-            except (ValueError,TypeError,KeyError,OverflowError) as exc:
+            except CalculationBusy as exc:
+                self.json_response(503,{"error":str(exc)},(("Retry-After","2"),))
+            except (ValueError,TypeError,KeyError,OverflowError,RecursionError) as exc:
                 self.send_payload(422,json.dumps({"error":str(exc)}).encode(),"application/json")
             except AuditIntegrityError:
                 self.json_response(503,{"error":"Evidence history integrity failure; recording blocked"})
@@ -521,7 +530,9 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
             super().server_close()
             audit.close()
     try:
-        return WorkspaceServer(("127.0.0.1",port),Handler)
+        server=WorkspaceServer(("127.0.0.1",port),Handler)
+        server.calculations=calculations
+        return server
     except BaseException:
         audit.close()
         raise
