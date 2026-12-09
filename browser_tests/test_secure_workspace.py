@@ -9,6 +9,7 @@ from insurflow.lifecycle import generate_book
 from playwright.sync_api import sync_playwright,expect
 from insurflow.security import Access,new_user
 from insurflow.workspace import make_server
+from insurflow.evidence import fingerprint
 
 PASSWORD="synthetic-browser-test-42"
 
@@ -50,6 +51,20 @@ def test_authenticated_workflow():
                 expect(page.locator("#investment-evidence-result")).to_have_attribute("data-state","loaded",timeout=30000)
                 page.get_by_role("button",name="Record investment case").click()
                 expect(page.locator(".investment-evidence [role=status]")).to_contain_text("Recorded investment #",timeout=30000)
+                page.locator('button[data-view="investigation"]').click()
+                expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
+                page.locator(".investigation-priority").locator("button").first.click()
+                page.get_by_role("button",name="Run planning and stress tests").click()
+                expect(page.get_by_role("heading",name="Challenge the selected strategy")).to_be_visible(timeout=30000)
+                page.get_by_role("button",name="Record investigation",exact=True).click()
+                expect(page.get_by_role("heading",name="Verify and preserve the evidence")).to_be_visible(timeout=30000)
+                with page.expect_download() as fixture:
+                    page.get_by_role("button",name="Download synthetic pilot fixture").click()
+                page.locator("#investigation-csv").set_input_files(str(fixture.value.path()))
+                page.get_by_role("button",name="Evaluate supplied pilot").click()
+                expect(page.locator("#investigation-pilot-result")).to_have_attribute("data-state","loaded",timeout=30000)
+                page.get_by_role("button",name="Record investigation pilot").click()
+                expect(page.locator(".investigation-body [role=status]")).to_contain_text("Recorded pilot #",timeout=30000)
                 page.locator('button[data-view="integration"]').click()
                 expect(page.get_by_role("heading",name="Active registry snapshot")).to_be_visible()
                 expect(page.locator(".registry-panel")).to_contain_text(revision)
@@ -74,6 +89,24 @@ def test_authenticated_workflow():
                 expect(page.locator(".review-panel [role=status]")).to_contain_text("Recorded review #",timeout=30000)
                 expect(page.locator(".review-panel")).to_contain_text("reviewer / reviewer")
                 page.screenshot(path=str(out/"secure-review-desktop.png"),full_page=True)
+                page.locator('button[data-view="investigation"]').click()
+                page.get_by_role("button",name="Open recorded investigation").click()
+                expect(page.get_by_role("button",name="Record guided review")).to_be_enabled(timeout=30000)
+                expect(page.get_by_role("button",name="Record investigation pilot")).to_be_disabled()
+                page.locator("#guided-review-note").fill("Further work required: synthetic harm fixture.")
+                page.get_by_role("button",name="Record guided review").click()
+                expect(page.locator(".guided-review-panel")).to_contain_text("Review state: needs work",timeout=30000)
+                with page.expect_download() as decision:
+                    page.get_by_role("button",name="Export complete decision record").click()
+                report=json.loads(decision.value.path().read_text(encoding="utf-8"))
+                assert report["bundle_id"]==fingerprint({k:v for k,v in report.items() if k!="bundle_id"})
+                assert report["reviews"][0]["actor"]=="reviewer"
+                decision.value.save_as(str(out/"secure-guided-decision.json"))
+                with page.expect_download() as brief:
+                    page.get_by_role("button",name="Download management brief").click()
+                assert report["bundle_id"] in brief.value.path().read_text(encoding="utf-8")
+                brief.value.save_as(str(out/"secure-guided-brief.html"))
+                page.screenshot(path=str(out/"secure-guided-review.png"),full_page=True)
                 page.get_by_role("button",name="Sign out").click()
                 expect(page.get_by_role("heading",name="Sign in",exact=True)).to_be_visible()
                 page.set_viewport_size({"width":390,"height":844})
@@ -87,6 +120,14 @@ def test_authenticated_workflow():
                 page.screenshot(path=str(out/"secure-viewer-mobile.png"),full_page=True)
                 page.locator('button[data-view="staffing"]').click()
                 expect(page.get_by_role("button",name="Compare intraday rosters")).to_be_disabled()
+                page.locator('button[data-view="investigation"]').click()
+                page.get_by_role("button",name="Open recorded investigation").click()
+                expect(page.locator(".guided-review-panel")).to_contain_text("Review state: needs work",timeout=30000)
+                expect(page.get_by_role("button",name="Record guided review")).to_have_count(0)
+                expect(page.get_by_role("button",name="Evaluate supplied pilot")).to_be_disabled()
+                expect(page.get_by_role("button",name="Download management brief")).to_be_enabled()
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                page.screenshot(path=str(out/"secure-guided-viewer.png"),full_page=True)
                 assert not errors, errors
                 browser.close()
         finally:

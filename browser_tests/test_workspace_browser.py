@@ -299,6 +299,15 @@ def test_workspaces(base_url):
             page.screenshot(path=str(output/f"{name}-guided-discover.png"),full_page=True)
             page.locator(".investigation-priority").locator("button").first.click()
             expect(page.get_by_role("heading",name="Design a response")).to_be_visible()
+            page.get_by_role("button",name="Search roster alternatives").click()
+            expect(page.locator("#guided-search-result")).to_have_attribute("data-state","loaded",timeout=60000)
+            with page.expect_download() as search_download:
+                page.get_by_role("button",name="Export roster search").click()
+            search=json.loads(search_download.value.path().read_text(encoding="utf-8"))
+            assert search["search_id"]==fingerprint({k:v for k,v in search.items() if k!="search_id"})
+            assert search["evaluated"]<=4
+            search_download.value.save_as(str(output/f"{name}-guided-roster-search.json"))
+            page.screenshot(path=str(output/f"{name}-guided-roster-search.png"),full_page=True)
             page.get_by_role("button",name="Run planning and stress tests").click()
             expect(page.get_by_role("heading",name="Challenge the selected strategy")).to_be_visible(timeout=30000)
             expect(page.locator(".investigation-scenario")).to_have_count(4)
@@ -326,6 +335,18 @@ def test_workspaces(base_url):
             page.get_by_role("button",name="Record investigation pilot").click()
             expect(page.locator(".investigation-body [role=status]")).to_contain_text("Recorded pilot #",timeout=30000)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            expect(page.locator(".guided-review-panel")).to_contain_text("1 recorded pilot(s)",timeout=30000)
+            with page.expect_download() as decision_download:
+                page.get_by_role("button",name="Export complete decision record").click()
+            decision=json.loads(decision_download.value.path().read_text(encoding="utf-8"))
+            assert decision["bundle_id"]==fingerprint({k:v for k,v in decision.items() if k!="bundle_id"})
+            assert decision["plan"]["evidence_id"]==plan["evidence_id"]
+            assert decision["pilots"][0]["result"]["evidence_id"]==pilot["evidence_id"]
+            decision_download.value.save_as(str(output/f"{name}-guided-decision.json"))
+            with page.expect_download() as brief_download:
+                page.get_by_role("button",name="Download management brief").click()
+            assert decision["bundle_id"] in brief_download.value.path().read_text(encoding="utf-8")
+            brief_download.value.save_as(str(output/f"{name}-guided-brief.html"))
             page.screenshot(path=str(output/f"{name}-guided-verify.png"),full_page=True)
             page.reload()
             page.locator('button[data-view="investigation"]').click()
