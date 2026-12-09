@@ -23,8 +23,10 @@ jobs:
           python -m venv "$RUNNER_TEMP/insurflow-installed"
           "$RUNNER_TEMP/insurflow-installed/bin/pip" install --no-deps dist/*.whl
           cp tests/installed_smoke.py "$RUNNER_TEMP/installed_smoke.py"
+          cp tests/installed_source_smoke.py "$RUNNER_TEMP/installed_source_smoke.py"
           cd "$RUNNER_TEMP"
           insurflow-installed/bin/python -I installed_smoke.py
+          insurflow-installed/bin/python -I installed_source_smoke.py
           insurflow-installed/bin/insurflow-demo --output executive-demo.json
           insurflow-installed/bin/insurflow-demo --story --output executive-story.json --html executive-story.html
       - uses: actions/upload-artifact@v4
@@ -32,6 +34,7 @@ jobs:
           name: installed-package-${{ matrix.python }}
           path: |
             dist/*.whl
+            ${{ runner.temp }}/installed-source-acceptance.json
             ${{ runner.temp }}/executive-demo.json
             ${{ runner.temp }}/executive-story.json
             ${{ runner.temp }}/executive-story.html

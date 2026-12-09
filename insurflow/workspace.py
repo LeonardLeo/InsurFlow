@@ -62,6 +62,8 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
     registry_revision=getattr(adapter,"registry_revision",None)
     if registry_revision is not None and registry_revision!=snapshot["snapshot_id"]:
         raise ValueError("Pinned registry revision does not match imported source")
+    package_id=getattr(adapter,"package_id",None)
+    source_adapter={"kind":"registry" if registry_revision is not None else "portable_file" if package_id is not None else "local_http" if isinstance(adapter,HttpSource) else "memory" if isinstance(adapter,MemorySource) else "custom_synthetic","package_id":package_id}
     # Immutable source: calculate this projection once rather than on every read.
     ledger=ledger_report(imported)
     contract_index={r['policy_id']:r for r in contracts['reports']}
@@ -328,7 +330,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
             elif u.path=="/api/diagnosis":
                 payload=diagnosis
             elif u.path=="/api/integration":
-                payload={"manifest":manifest,"mode":"Verified synthetic snapshot adapter","source":"synthetic","snapshot":snapshot,"registry_revision":registry_revision}
+                payload={"manifest":manifest,"mode":"Verified synthetic snapshot adapter","source":"synthetic","snapshot":snapshot,"registry_revision":registry_revision,"source_adapter":source_adapter}
             elif u.path=="/api/monitoring":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)

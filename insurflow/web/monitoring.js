@@ -40,11 +40,12 @@ function monitoringPanel(compact=false){
  form.addEventListener("submit",e=>{e.preventDefault();update();});
  update();return p;
 }
-function snapshotPanel(d){
+function snapshotPanel(d,adapter){
  const p=node("section",null,"panel snapshot-panel");
  p.append(node("div","SOURCE INTEGRITY","eyebrow"),node("h2","Verified source revision"),
  node("p","Every imported table matches its declared record count and SHA-256 content digest. All pages belong to the same source revision.","note"),
  metrics([["Snapshot status",label(d.status)],["Verified tables",num(Object.keys(d.tables).length)],["Revision",d.snapshot_id.slice(0,12)]]));
  const details=node("details");details.append(node("summary","Inspect source manifest"),table("Verified table digests",["Table","Records","SHA-256"],Object.entries(d.tables).map(([k,v])=>[k,num(v.count),v.sha256])),node("p",d.limitations.join(" "),"note"));
+ if(adapter){const source=node("div",null,"source-provenance");source.append(node("strong","Source adapter: "+label(adapter.kind)),node("p",adapter.package_id?"Portable package fingerprint: "+adapter.package_id:"Snapshot identity retained; no portable package fingerprint is attached to this adapter.","note"));p.append(source);}
  p.append(details);return p;
 }
