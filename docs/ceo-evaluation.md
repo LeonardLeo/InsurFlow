@@ -20,3 +20,7 @@ Use the generated executive-story.html as a portable walkthrough or Guided inves
 Ask an operations sponsor, finance partner, technology owner and customer-outcomes lead whether this decision problem exists and how it is currently solved. Compare equivalent fictional tasks using the existing approved workflow and InsurFlow. Measure time, rework, decision completeness and critical errors. The proposed 20% median paired time improvement is a hypothesis, not an observed result. Stop if the existing workflow meets the need or the prototype introduces unacceptable errors.
 
 No claim is made about Hastings Direct's internal technology, data, strategy or operations. Do not use employer systems, records or branding without explicit approval. See commercial-validation.md for the prospective protocol.
+
+## Connected product walkthrough
+
+In Business overview, select Plan investigation for the recorded priority. Carry that exact problem into the guided planning screen. Record the decision only as fictional evidence; reopen it from Recorded decisions, inspect outstanding gates and download the management brief. Show how a changed evidence bundle invalidates the previous review. For an actual usability exercise, distribute only participant-kit.zip; the private assessor archive contains the references and prospective accounting setup.

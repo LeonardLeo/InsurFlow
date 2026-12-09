@@ -32,3 +32,7 @@ python -m venv .venv
 Activate the virtual environment or use its Python executable for every command after creation. Open the printed loopback address. For secure mode consult the existing setup documentation. Do not expose the server to a network or import real records.
 
 The CEO and CTO briefs are discussion guides, not endorsements. To evaluate the candidate use the prospective commercial-validation.md protocol in the repository. An independent reviewer must assess usability, decision correctness and reproducibility before any release decision.
+
+## Complete evaluation handoff (manifest V2)
+
+The complete candidate inventory additionally covers the commercial protocol, V2 accounting instructions, design, register, calculation-isolation and evaluation-readiness notes and two separately generated ZIP archives. Give only participant-kit.zip to participants. Keep assessor-kit.zip, the original complete candidate bundle and actual study records restricted to the assessor. The participant archive contains common case evidence and a neutral decision-note template. The assessor archive contains references, an unfilled prospective configuration bound to both case IDs, and empty observations/attempts. No study has been conducted. The archives are separate files, not an authentication boundary. The verifier continues to support existing V1 manifests; V2 requires every additional listed file.

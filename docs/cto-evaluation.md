@@ -23,3 +23,7 @@ Install the provided wheel in a clean Python 3.10 or 3.12 virtual environment wi
 ## Go/no-go
 
 Proceed only to a prospective synthetic evaluation if the problem and ownership are agreed. Further integration requires an approved minimal data contract and independent security, privacy, model and operational review. No customer records or production endpoints are required to evaluate this candidate. Local hashes are not signatures, account separation is not external independence, and passing automated tests is not commercial validation.
+
+## Additional candidate boundaries
+
+The management decision register reads a bounded, dataset-scoped evidence snapshot and does not rerun models. Its summaries are projections, not additional authority. Experimental child-process calculation isolation terminates a timed-out direct child; it is not a sandbox, hard memory/CPU quota, or production execution service. The complete evaluation manifest V2 includes separate audience archives and supporting methods. The verifier checks integrity, not publisher authenticity or evaluator independence.
