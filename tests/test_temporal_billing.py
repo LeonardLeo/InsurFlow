@@ -110,3 +110,26 @@ class TemporalBillingTests(unittest.TestCase):
             t=r["totals"]
             self.assertEqual(t["modelled_charges_to_cutoff_pence"]+t["future_projected_charges_pence"],t["projected_term_obligation_pence"])
             self.assertEqual(t["modelled_charge_balance_debit_pence"]-t["modelled_charge_balance_credit_pence"],t["modelled_charge_balance_pence"])
+
+
+class TemporalWorkspaceTests(unittest.TestCase):
+    def test_fixed_read_only_endpoint_and_invalid_queries(self):
+        from threading import Thread
+        from urllib.request import urlopen
+        from urllib.error import HTTPError
+        import json
+        from insurflow.workspace import make_server
+        with make_server(customers=100,port=0) as server:
+            t=Thread(target=server.serve_forever,daemon=True);t.start()
+            base="http://127.0.0.1:"+str(server.server_port)+"/api/temporal-billing"
+            try:
+                with urlopen(base+"?as_of=2024-06-21",timeout=10) as response:
+                    r=json.load(response)
+                self.assertEqual(r,replay(**example(),as_of="2024-06-21"))
+                self.assertTrue(verify(r))
+                for query in ("?as_of=2024-04-31","?as_of=2024-01-01&as_of=2024-02-01","?policy_id=P1","?as_of=2023-12-31"):
+                    with self.subTest(query=query), self.assertRaises(HTTPError) as error:
+                        urlopen(base+query,timeout=10)
+                    self.assertEqual(error.exception.code,422)
+                    error.exception.close()
+            finally:server.shutdown();t.join()

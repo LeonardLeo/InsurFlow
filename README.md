@@ -198,3 +198,7 @@ The [numerical reproducibility notes](docs/numerical-reproducibility.md) describ
 ## Prospective evaluation accounting and connection deadlines
 
 The optional [V2 evaluation protocol](docs/evaluation-protocol-v2.md) freezes the coded participant allocation before observation and reports every planned period, including missing attempts, deviations and critical errors. It does not establish independent commercial validation. The loopback workspace also applies a configurable [transport lifetime deadline](docs/http-runtime.md) in addition to inactivity and admission limits; an expired connection does not cancel computation or roll back a sealed write.
+
+### As-of policy and billing replay
+
+In **Policy and billing → As-of billing replay**, compare explicit fictional effective and recording dates before and after late amendments, cancellation and refunds. The separate fixed journal preserves earlier modelled charges and separates earned premium, projected obligations and known cash. Export fingerprinted JSON or run `python -m insurflow.temporal_billing --as-of 2024-06-21`. See [knowledge-time billing](docs/temporal-billing.md). This example does not reconstruct the imported book, which lacks historical recording timestamps.

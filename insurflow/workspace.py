@@ -23,6 +23,7 @@ from .executive import render_brief
 from .amendments import portfolio_projection, state_on, version_contract, baseline
 from .optimisation import search
 from .rebilling import portfolio_rebilling, reprice
+from .temporal_billing import example as temporal_example, replay as temporal_replay
 from .revisions import Registry
 from .incidents import investigate, FAULTS
 from .staffing import Demand, compare_staffing
@@ -448,6 +449,14 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     else:
                         ordered=sorted(billing["reports"],key=lambda r:(not bool(r["revisions"]),-abs(r["net_adjustment_pence"]),r["policy_id"]))
                         payload={"totals":billing["totals"],"preview":[{"policy_id":r["policy_id"],"net_adjustment_pence":r["net_adjustment_pence"],"amendments":len(r["revisions"])} for r in ordered[:30]]}
+                except ValueError as exc:
+                    status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/temporal-billing":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)-{"as_of"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Invalid temporal billing query")
+                    payload=temporal_replay(**temporal_example(),as_of=q.get("as_of",["2024-04-10"])[0])
                 except ValueError as exc:
                     status,payload=422,{"error":str(exc)}
             elif u.path=="/api/ledger":

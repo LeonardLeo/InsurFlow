@@ -61,7 +61,7 @@ const workspaceSections={
  decisions:[["summary","Compare interventions","Compare conditional capacity value and resolution outcomes."],["evidence","Decision dossier","Build and preserve a selected intervention's supporting evidence."]],
  staffing:[["summary","Capacity comparison","Compare aggregate staffing alternatives under the stated demand."],["roster","Intraday rosters","Design skill-based teams, shifts and breaks."]],
  joint:[["summary","Business case","Compare the base investment alternatives and their costs."],["connected","Connected workforce","Combine technology assumptions with intraday rosters."],["stress","Search and stress","Explore alternative configurations under adverse conditions."],["evidence","Evidence record","Preserve a selected investment and its planning checks."]],
- ledger:[["summary","Billing overview","Reconcile projected term and instalment balances."],["contracts","Contract amendments","Inspect effective versions and signed premium adjustments."],["rebilling","Repriced instalments","Examine the amendment-aware charge schedule."],["records","Projected records","Inspect individual term and invoice previews."]],
+ ledger:[["summary","Billing overview","Reconcile projected term and instalment balances."],["contracts","Contract amendments","Inspect effective versions and signed premium adjustments."],["rebilling","Repriced instalments","Examine the amendment-aware charge schedule."],["temporal","As-of billing replay","Inspect how late-known changes affect fictional obligations and cash."],["records","Projected records","Inspect individual term and invoice previews."]],
  verification:[["summary","Simulated pilot","Inspect the illustrative experiment and its cohort outcomes."],["supplied","Supplied observations","Evaluate separately supplied synthetic pilot observations."],["review","Reviewer assessment","Review recorded investment evidence with a separate account."]],
  integration:[["summary","Source reconciliation","Inspect the pinned source and reconciled table inventory."],["faults","Fault investigation","Test controlled source failure scenarios."],["integrity","Evidence integrity","Verify the retained evidence history."]]
 };
@@ -78,6 +78,7 @@ function taskGroup(view,child,title){
  if(view==="joint"&&has("investment-evidence"))return "evidence";
  if(view==="ledger"&&has("contract-panel"))return "contracts";
  if(view==="ledger"&&has("rebilling-panel"))return "rebilling";
+ if(view==="ledger"&&has("temporal-billing-panel"))return "temporal";
  if(view==="ledger"&&["Policy term preview (first 20)","Invoice preview (first 30)"].includes(title))return "records";
  if(view==="verification"&&has("supplied-pilot"))return "supplied";
  if(view==="verification"&&has("review-panel"))return "review";
