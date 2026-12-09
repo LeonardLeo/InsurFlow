@@ -1,6 +1,6 @@
 """Bounded connection admission for the loopback research workspace."""
 from http.server import ThreadingHTTPServer
-from threading import BoundedSemaphore,Lock
+from threading import BoundedSemaphore,Lock,Timer
 import socket
 
 _BUSY=(b"HTTP/1.0 503 Service Unavailable\r\n"
@@ -14,16 +14,21 @@ _BUSY=(b"HTTP/1.0 503 Service Unavailable\r\n"
 class BoundedHTTPServer(ThreadingHTTPServer):
     """Reject excess connections before starting a handler thread.
 
-    Socket timeout is an inactivity bound, not an absolute request deadline.
+    An independent timer closes the transport after a fixed connection budget.
+    It cannot cancel Python calculations or an already-started database write.
     Admission is connection-wide; there is no reserved lane for read requests.
     """
     daemon_threads=False
     request_queue_size=32
-    def __init__(self,address,handler,*,connection_limit=24,idle_timeout=5):
+    def __init__(self,address,handler,*,connection_limit=24,idle_timeout=5,connection_deadline=120):
         if type(connection_limit) is not int or not 2<=connection_limit<=64:
             raise ValueError("Connection limit must be 2..64")
         if type(idle_timeout) not in (int,float) or not .1<=idle_timeout<=30:
             raise ValueError("Idle timeout must be 0.1..30 seconds")
+        if type(connection_deadline) not in (int,float) or not .1<=connection_deadline<=600:
+            raise ValueError("Connection deadline must be 0.1..600 seconds")
+        self.connection_deadline=connection_deadline
+        self._expired=0
         self.connection_limit=connection_limit
         self.idle_timeout=idle_timeout
         self._slots=BoundedSemaphore(connection_limit)
@@ -33,7 +38,7 @@ class BoundedHTTPServer(ThreadingHTTPServer):
     def connection_stats(self):
         with self._lock:
             return {"limit":self.connection_limit,"active":self._active,"peak":self._peak,
-                    "admitted":self._admitted,"rejected":self._rejected}
+                    "admitted":self._admitted,"rejected":self._rejected,"deadline_expired":self._expired}
     def get_request(self):
         sock,addr=super().get_request()
         try:sock.settimeout(self.idle_timeout)
@@ -60,5 +65,22 @@ class BoundedHTTPServer(ThreadingHTTPServer):
         with self._lock:self._active-=1
         self._slots.release()
     def process_request_thread(self,request,client_address):
-        try:super().process_request_thread(request,client_address)
-        finally:self._release()
+        guard=Lock()
+        finished=False
+        def expire():
+            with guard:
+                if finished:return
+                with self._lock:self._expired+=1
+                try:request.shutdown(socket.SHUT_RDWR)
+                except OSError:pass
+        timer=Timer(self.connection_deadline,expire)
+        timer.daemon=True
+        try:
+            timer.start()
+            super().process_request_thread(request,client_address)
+        finally:
+            with guard:finished=True
+            timer.cancel()
+            # Wait for an in-flight expiry before releasing the admission slot.
+            if timer.ident is not None:timer.join()
+            self._release()
