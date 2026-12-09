@@ -64,6 +64,14 @@ def check_book(book):
     purchased={r["id"] for r in book["quotes"] if r["purchased"]}
     if purchased!={r["quote_id"] for r in book["policies"]}:
         raise ValueError("Purchased quote coverage does not reconcile")
+    # The current projection supports the first instalment and a linked retry,
+    # not a complete historical payment ledger. Reject unsupported records.
+    policies={p["id"]:p for p in book["policies"]}
+    if any((date.fromisoformat(p["scheduled_end"])-date.fromisoformat(p["start"])).days<12 for p in policies.values()):
+        raise ValueError("Scheduled term too short for twelve-period ledger")
+    originals=[r for r in book["payments"] if "retry_of" not in r]
+    if len({r["policy_id"] for r in originals})!=len(originals) or any(r["date"]!=policies[r["policy_id"]]["start"] for r in originals):
+        raise ValueError("Portable source supports one original initial instalment per policy")
     retries=[r["retry_of"] for r in book["payments"] if "retry_of" in r]
     if len(set(retries))!=len(retries):raise ValueError("Duplicate payment retry")
     for r in book["payments"]:

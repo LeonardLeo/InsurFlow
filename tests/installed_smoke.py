@@ -7,7 +7,7 @@ from insurflow.workspace import make_server
 from insurflow.evidence import fingerprint
 from insurflow.demo import build
 
-assert version("insurflow")=="0.4.0rc2"
+assert version("insurflow")=="0.4.0rc3"
 report=build()
 assert report["demo_id"]==fingerprint({k:v for k,v in report.items() if k!="demo_id"})
 assert len(report["decision"]["options"])==4

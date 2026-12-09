@@ -184,7 +184,7 @@ The specialist workspaces open in focused task sections. Use the task navigation
 
 ## Evaluation candidate
 
-The unmerged `0.4.0rc2` evaluation candidate is built and tested in CI; it is not a published release. Read the [CEO discussion guide](docs/ceo-evaluation.md), [CTO evaluation guide](docs/cto-evaluation.md) and [candidate verification instructions](docs/release-evaluation.md). Guided reviewer V2 requires recorded base and compound sensitivity checks for a favourable assessment; prior reviews are retained as historical evidence.
+The unmerged `0.4.0rc3` evaluation candidate is built and tested in CI; it is not a published release. Read the [CEO discussion guide](docs/ceo-evaluation.md), [CTO evaluation guide](docs/cto-evaluation.md) and [candidate verification instructions](docs/release-evaluation.md). Guided reviewer V2 requires recorded base and compound sensitivity checks for a favourable assessment; prior reviews are retained as historical evidence.
 
 ## Independent evaluation and workload recovery
 

@@ -55,3 +55,13 @@ class InterchangeTests(unittest.TestCase):
             registry.switch(first,None)
             self.assertEqual(registry.active(),p["manifest"]["snapshot_id"])
             self.assertEqual(import_snapshot(registry.pinned_source().get)[0],p["book"])
+    def test_unsupported_full_payment_ledger_and_short_terms(self):
+        b=independent_book()
+        second=copy.deepcopy(b["payments"][0]);second.update(id="PY0000002",date="2024-02-02")
+        b["payments"].append(second)
+        with self.assertRaisesRegex(ValueError,"one original initial instalment"):check_book(b)
+        b=independent_book();b["payments"][0]["date"]="2024-01-03"
+        with self.assertRaisesRegex(ValueError,"one original initial instalment"):check_book(b)
+        b=independent_book();b["policies"][0].update(end="2024-01-10",scheduled_end="2024-01-10")
+        b["renewals"]=[]
+        with self.assertRaisesRegex(ValueError,"Scheduled term too short"):check_book(b)

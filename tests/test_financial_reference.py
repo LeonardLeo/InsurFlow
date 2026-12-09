@@ -58,3 +58,25 @@ class FinancialReferenceTests(unittest.TestCase):
         r=reprice(p,c,[])
         self.assertEqual(sum(v["amount_pence"] for v in r["schedule"]),63000)
         self.assertEqual(r["recorded_receipts_pence"],0)
+    def test_failed_initial_payment_and_retry_are_not_double_counted(self):
+        b=independent_book();b["payments"][0]["status"]="failed"
+        retry=copy.deepcopy(b["payments"][0]);retry.update(id="PY0000002",date="2024-01-05",status="paid",retry_of="PY0000001")
+        b["payments"].append(retry)
+        p=project(b);t=validate_projection(p,b)
+        self.assertEqual(t["net_billed_pence"],24000)
+        self.assertEqual(t["collected_pence"],24000)
+        source=[r for r in p["receipts"] if r["origin"]=="source_payment"]
+        self.assertEqual(len(source),1)
+        self.assertEqual(source[0]["id"],"PY0000002")
+        r=reprice(b["policies"][0],version_contract(b["policies"][0],baseline(b["policies"][0]),[]),b["payments"])
+        self.assertEqual(r["recorded_receipts_pence"],2000)
+        self.assertEqual(r["uncovered_by_recorded_receipts_pence"],22000)
+    def test_cancelled_after_amendment(self):
+        b=independent_book();p=b["policies"][0];p.update(annual_premium_pence=36500,end="2024-04-11",status="cancelled")
+        # 50 days at 100p/day, 50 days at 200p/day, then no coverage.
+        c=version_contract(p,baseline(p),[{"id":"A1","date":"2024-02-21","changes":{"annual_premium_pence":73000}}])
+        self.assertEqual(c["base_earned_pence"],10000)
+        self.assertEqual(c["amended_earned_pence"],15000)
+        r=reprice(p,c,[])
+        self.assertEqual(r["net_adjustment_pence"],5000)
+        self.assertEqual(sum(v["amount_pence"] for v in r["schedule"]),15000)
