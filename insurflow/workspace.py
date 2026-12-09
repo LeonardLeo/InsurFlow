@@ -28,6 +28,7 @@ from .staffing import Demand, compare_staffing
 from .workforce import compare as compare_workforce
 from .connected_workforce import experiment as connected_workforce, example_inputs
 from .investigation import build as build_investigation, assess as assess_investigation, template as investigation_template
+from .decision_record import review as review_investigation, bundle as decision_bundle, html_brief
 from .portfolio import joint_experiment
 from .scenario import Intervention
 from .ledger import report as ledger_report
@@ -111,7 +112,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
         def do_POST(self):
             u=urlsplit(self.path)
             try:
-                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review","/api/workforce","/api/connected-workforce","/api/investigation-plan","/api/investigation-pilot"):
+                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review","/api/workforce","/api/connected-workforce","/api/investigation-plan","/api/investigation-pilot","/api/investigation-review"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
                 if access and self.headers.get_all("Host") not in ([host] for host in self.allowed_hosts()):
@@ -143,7 +144,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if access:
                         access.logout(self.token())
                     return self.json_response(200,{"status":"signed_out"},(("Set-Cookie","insurflow_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"),))
-                action="review" if u.path=="/api/review" else "model" if u.path in ("/api/stress-search","/api/contract-preview","/api/workforce","/api/connected-workforce") or (u.path in ("/api/investment-evidence","/api/pilot-observations","/api/investigation-plan","/api/investigation-pilot") and "evidence_id" not in q) else "record"
+                action="review" if u.path in ("/api/review","/api/investigation-review") else "model" if u.path in ("/api/stress-search","/api/contract-preview","/api/workforce","/api/connected-workforce") or (u.path in ("/api/investment-evidence","/api/pilot-observations","/api/investigation-plan","/api/investigation-pilot") and "evidence_id" not in q) else "record"
                 identity=self.authorise(action)
                 if identity is None:
                     return
@@ -165,6 +166,15 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                             "limitations":["Local synthetic research review only. No deployment authorised."]}
                     result["evidence_id"]=fingerprint(result)
                     entry=self.record("review",result,identity)
+                    return self.json_response(201,{**result,"audit":entry})
+                if u.path=="/api/investigation-review":
+                    if not access or set(q)!={"investigation_id","pilot_id","verdict","note"}:
+                        raise ValueError("Authenticated reviewer required")
+                    with audit.lock:
+                        plan=audit.get(dataset_id,"investigation",q["investigation_id"])
+                        pilots=audit.history(dataset_id,"investigation_pilot",limit=100,parent=plan["evidence_id"])
+                        result=review_investigation(plan,q["investigation_id"],pilots,q["pilot_id"],q["verdict"],q["note"],identity["username"],audit.author(dataset_id,"investigation",q["investigation_id"]))
+                        entry=self.record("investigation_review",result,identity)
                     return self.json_response(201,{**result,"audit":entry})
                 if u.path in ("/api/investigation-plan","/api/investigation-pilot"):
                     required={"inputs","strategy","stress"} if u.path=="/api/investigation-plan" else {"investigation_id","csv"}
@@ -427,9 +437,27 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                                              "evidence_id":e["result"]["evidence_id"]} for e in audit.history(dataset_id,"investigation",limit=30)]}
                     elif set(q)=={"id"} and len(q["id"])==1:
                         plan=audit.get(dataset_id,"investigation",int(q["id"][0]))
-                        payload={"plan":plan,"pilots":[{"id":e["id"],"result":e["result"]} for e in audit.history(dataset_id,"investigation_pilot",limit=100)
-                                if e["result"]["investment_evidence_id"]==plan["evidence_id"]]}
+                        with audit.lock:
+                            pilots=audit.history(dataset_id,"investigation_pilot",limit=100,parent=plan["evidence_id"])
+                            reviews=audit.history(dataset_id,"investigation_review",limit=100,parent=plan["evidence_id"]) if access else []
+                            payload={"plan":plan,"pilots":pilots,"reviews":reviews,
+                                     "decision":decision_bundle(plan,int(q["id"][0]),pilots,reviews,audit.author(dataset_id,"investigation",int(q["id"][0])) if access else None)["status"]}
                     else:raise ValueError("Invalid investigation query")
+                except (ValueError,TypeError,KeyError) as exc:status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/investigation-brief":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)!={"id","format"} or any(len(v)!=1 for v in q.values()) or q["format"][0] not in ("json","html"):
+                        raise ValueError("Invalid decision brief request")
+                    entry_id=int(q["id"][0])
+                    with audit.lock:
+                        plan=audit.get(dataset_id,"investigation",entry_id)
+                        pilots=audit.history(dataset_id,"investigation_pilot",limit=100,parent=plan["evidence_id"])
+                        reviews=audit.history(dataset_id,"investigation_review",limit=100,parent=plan["evidence_id"]) if access else []
+                        report=decision_bundle(plan,entry_id,pilots,reviews,audit.author(dataset_id,"investigation",entry_id) if access else None)
+                    if q["format"][0]=="html":
+                        return self.send_payload(200,html_brief(report).encode(),"text/html; charset=utf-8",(("Content-Disposition","attachment; filename=insurflow-decision-brief.html"),))
+                    return self.json_response(200,report)
                 except (ValueError,TypeError,KeyError) as exc:status,payload=422,{"error":str(exc)}
             elif u.path=="/api/investigation-template":
                 try:

@@ -62,6 +62,7 @@ function investigationWorkbench(d){
  function verify(){
   heading("Verify and preserve the evidence","Recorded investigation #"+recordId+" / "+label(plan.reason)+". Supplied synthetic observations cannot clear failed planning gates.");
   body.append(node("p","Planning: "+label(plan.status),"investigation-verdict"));
+  const reviewBox=guidedReviewPanel(recordId);body.append(reviewBox);
   if(plan.strategy==="roster_only"){body.append(node("p","A digital servicing pilot cannot validate a roster-only decision. Workforce observations are required."),action("Return to priorities",()=>render(0),true));return;}
   const [l,fixture]=fieldSelect("investigation-fixture","Synthetic benchmark fixture",[["harm","Customer outcome deterioration"],["small","Insufficient observations"],["safe","Favourable fixture"],["no_benefit","No demonstrated benefit"]]),status=node("p",null,"note"),file=node("input"),fl=node("label","Supply product-specific synthetic CSV"),results=node("div");file.type="file";file.accept=".csv";file.id="investigation-csv";fl.append(file);status.setAttribute("role","status");results.id="investigation-pilot-result";
   body.append(l,action("Download synthetic pilot fixture",async()=>{try{const r=await fetch("/api/investigation-template?"+new URLSearchParams({id:recordId,scenario:fixture.value}));if(!r.ok)throw Error((await r.json()).error);exportFile("investigation-pilot-"+fixture.value+".csv",await r.text(),"text/csv");}catch(e){error(status,e);}},true),fl);
@@ -70,9 +71,32 @@ function investigationWorkbench(d){
    const grid=node("div",null,"investigation-scenarios");for(const [product,v] of Object.entries(pilot.products)){const c=node("article",null,"investigation-scenario");c.append(node("h3",label(product)),node("strong",label(v.evaluation.status)),node("p",num(v.observation_count)+" observations","note"));grid.append(c);}results.append(grid,node("p",pilot.limitations.join(" "),"note"));
   }
   const evaluate=action("Evaluate supplied pilot",async()=>{evaluate.disabled=true;file.disabled=true;save.disabled=true;pilot=null;try{if(!file.files.length||file.files[0].size>600000)throw Error("Choose a synthetic CSV under 600 KB");csv=await file.files[0].text();pilot=await evidenceRequest("/api/investigation-pilot",{investigation_id:recordId,csv});show();save.disabled=false;results.dataset.state="loaded";}catch(e){error(status,e);results.dataset.state="error";}finally{evaluate.disabled=false;file.disabled=false;applyRole();}});
-  const save=action("Record investigation pilot",async()=>{save.disabled=true;try{const r=await evidenceRequest("/api/investigation-pilot",{investigation_id:recordId,csv,evidence_id:pilot.evidence_id});status.textContent="Recorded pilot #"+r.audit.id;status.dataset.state="recorded";}catch(e){error(status,e);save.disabled=false;}finally{applyRole();}});save.disabled=true;
+  const save=action("Record investigation pilot",async()=>{save.disabled=true;try{const r=await evidenceRequest("/api/investigation-pilot",{investigation_id:recordId,csv,evidence_id:pilot.evidence_id});status.textContent="Recorded pilot #"+r.audit.id;status.dataset.state="recorded";reviewBox.refresh();}catch(e){error(status,e);save.disabled=false;}finally{applyRole();}});save.disabled=true;
   file.addEventListener("change",()=>{pilot=null;csv=null;results.replaceChildren();delete results.dataset.state;save.disabled=true;});
   body.append(evaluate,save,results,status,action("Return to priorities",()=>render(0),true));if(pilot)show();
  }
  root.append(steps,body);render(0);return root;
+}
+
+function guidedReviewPanel(id){
+ const p=node("section",null,"guided-review-panel"),status=node("p",null,"note"),details=node("div");
+ p.append(node("div","DECISION RECORD","eyebrow"),node("h3","Recorded evidence and reviewer assessment"),status,details);
+ const exportRow=node("div",null,"guided-export-row");
+ for(const [format,title] of [["html","Download management brief"],["json","Export complete decision record"]]){
+  const b=node("button",title,"secondary-action");b.type="button";b.addEventListener("click",async()=>{try{const r=await fetch("/api/investigation-brief?"+new URLSearchParams({id,format}));if(!r.ok)throw Error((await r.json()).error);exportFile("insurflow-decision-"+id+"."+format,await r.text(),format==="html"?"text/html":"application/json");}catch(e){status.textContent=e.message;}});exportRow.append(b);
+ }p.append(exportRow);
+ let sequence=0;
+ p.refresh=async()=>{
+  const token=++sequence;
+  try{const r=await fetch("/api/investigation?id="+id),d=await r.json();if(!r.ok)throw Error(d.error);if(token!==sequence)return;
+  details.replaceChildren(node("p","Review state: "+label(d.decision),"review-state"),node("p",num(d.pilots.length)+" recorded pilot(s) / "+num(d.reviews.length)+" reviewer assessment(s)","note"));
+  if(d.pilots.length)details.append(table("Recorded pilots",["ID","Outcome","Recorded (UTC)"],d.pilots.map(e=>["#"+e.id,label(e.result.decision_status),e.recorded_at.slice(0,19).replace("T"," ")])));
+  for(const e of d.reviews){const card=node("article",null,"guided-review-note");card.append(node("strong","#"+e.id+" / "+e.result.reviewer+" / "+label(e.status)),node("p",e.result.note),node("p",e.recorded_at,"note"));details.append(card);}
+  if(accessContext.secure&&accessContext.identity?.role==="reviewer"){
+   const f=node("form"),[pl,pilot]=fieldSelect("guided-review-pilot","Recorded pilot",[["","No selected pilot"],...d.pilots.map(e=>[String(e.id),"#"+e.id+" / "+label(e.result.decision_status)])]),[vl,verdict]=fieldSelect("guided-review-verdict","Reviewer assessment",[["needs_work","Needs further work"],["candidate_for_further_review","Candidate for further review"]]),nl=node("label","Review note"),note=node("textarea"),b=node("button","Record guided review","action");
+   note.id="guided-review-note";note.required=true;note.maxLength=500;note.rows=3;nl.append(note);b.type="submit";f.append(pl,vl,nl,b);details.append(f);
+   f.addEventListener("submit",async e=>{e.preventDefault();b.disabled=true;try{const v=await evidenceRequest("/api/investigation-review",{investigation_id:id,pilot_id:pilot.value?Number(pilot.value):null,verdict:verdict.value,note:note.value});status.textContent="Recorded guided review #"+v.audit.id;await p.refresh();}catch(err){status.textContent=err.message;b.disabled=false;}});
+  }else details.append(node("p",accessContext.secure?"A separate reviewer account records assessments.":"Sign in using an authenticated reviewer account to record an assessment.","note"));
+  }catch(e){status.textContent=e.message;}
+ };p.refresh();return p;
 }
