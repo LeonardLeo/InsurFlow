@@ -6,10 +6,11 @@ function investigationWorkbench(d,intent=null){
  let stage=0,inputs=JSON.parse(JSON.stringify(d.inputs)),selected=null,plan=null,recordId=null,pilot=null,csv=null,chosenStrategy="combined",stressValue=.2,openSequence=0,handoffNotice="";
  const heading=(title,description)=>{body.replaceChildren(node("div","STAGE "+(stage+1)+" / 4","eyebrow"),node("h2",title),node("p",description,"note"));};
  const action=(title,fn,secondary=false)=>{const b=node("button",title,secondary?"secondary-action":"action");b.type="button";b.addEventListener("click",fn);return b;};
- const error=(status,e)=>{status.textContent=e.message;status.dataset.state="error";};
+ const error=(status,e)=>{status.textContent=e.message;status.dataset.state="error";status.setAttribute("role","alert");};
+ root.focusStage=()=>{const h=body.querySelector("h2");if(root.isConnected&&h){h.tabIndex=-1;h.focus({preventScroll:true});h.scrollIntoView({block:"nearest",behavior:"instant"});}};
  function render(n){
   stage=n;root.dataset.stage=String(n);steps.hidden=!authoring;steps.replaceChildren();steps.setAttribute("role","list");steps.setAttribute("aria-label","Investigation stages");names.forEach((name,i)=>{const s=node("div",null,"investigation-step");s.setAttribute("role","listitem");s.dataset.active=String(i===n);s.dataset.completed=String(i<n);if(i===n)s.setAttribute("aria-current","step");s.append(node("span",String(i+1).padStart(2,"0")),node("strong",name));steps.append(s);});
-  if(n===0)discover();if(n===1)design();if(n===2)challenge();if(n===3)verify();applyRole();if(root.isConnected){window.scrollTo(0,0);body.querySelector("h2").tabIndex=-1;body.querySelector("h2").focus({preventScroll:true});}
+  if(n===0)discover();if(n===1)design();if(n===2)challenge();if(n===3)verify();applyRole();if(root.isConnected){window.scrollTo(0,0);root.focusStage();}
  }
  function selectProblem(item){
   if(!authoring||!item||!item.model_available)return false;
@@ -152,6 +153,7 @@ function investigationWorkbench(d,intent=null){
 
 function guidedReviewPanel(id){
  const p=node("section",null,"guided-review-panel"),status=node("p",null,"note"),details=node("div");
+ status.setAttribute("role","status");
  p.append(node("div","DECISION RECORD","eyebrow"),node("h3","Recorded evidence and reviewer assessment"),status,details);
  const exportRow=node("div",null,"guided-export-row");
  for(const [format,title] of [["html","Download management brief"],["json","Export complete decision record"]]){

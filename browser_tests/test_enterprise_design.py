@@ -138,6 +138,7 @@ def test_priority_to_recorded_decision_handoff():
                 page.get_by_role("button",name="Plan investigation: address lookup",exact=True).click()
                 expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
                 expect(page.locator(".investigation-step[aria-current=step]")).to_contain_text("Design")
+                expect(page.locator(".investigation-body>h2")).to_be_focused()
                 expect(page.locator(".investigation-body")).to_contain_text("address lookup")
                 page.get_by_text("Edit model assumptions and teams",exact=True).click()
                 page.get_by_label("Daily contacts",exact=True).fill("40")

@@ -116,3 +116,8 @@
  .enterprise .executive-review>.findings{padding:14px}
  .enterprise .priority-actions button{min-height:40px}
 }
+
+/* Keyboard focus must also remain visible on programmatic stage transitions. */
+.enterprise .investigation-body>h2:focus,.enterprise #heading:focus{outline:2px solid var(--copper);outline-offset:4px;scroll-margin-top:16px}
+.enterprise .tablewrap:focus-visible,.enterprise-login input:focus-visible,.enterprise-login button:focus-visible{outline:3px solid #a34f25;outline-offset:3px}
+@media(forced-colors:active){.enterprise button:focus-visible,.enterprise select:focus-visible,.enterprise input:focus-visible,.enterprise a:focus-visible,.enterprise summary:focus-visible,.enterprise .investigation-body>h2:focus,.enterprise #heading:focus{outline:3px solid Highlight}.enterprise .workspace-task[aria-pressed=true],.enterprise nav button[aria-current=page]{border:2px solid Highlight}.enterprise .investigation-step[aria-current=step]{border:2px solid Highlight}}

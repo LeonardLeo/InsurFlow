@@ -104,6 +104,8 @@ function workspaceOutline(view,content){
  const groups=node("div",null,"workspace-task-nav");groups.setAttribute("role","group");groups.setAttribute("aria-label","Workspace tasks");
  const title=node("h2",null,"workspace-task-title"),help=node("p",null,"workspace-task-description"),count=node("span",null,"outline-count");
  const labelEl=node("label","Focus this workspace"),select=node("select");select.id="workspace-focus";labelEl.htmlFor=select.id;
+ count.setAttribute("role","status");count.setAttribute("aria-atomic","true");
+ title.id="workspace-task-title";help.id="workspace-task-help";select.setAttribute("aria-describedby",help.id);
  const all=node("option","All sections");all.value="all";select.append(all);
  const groupOptions=node("optgroup");groupOptions.label="Task sections";
  const buttons=[];
