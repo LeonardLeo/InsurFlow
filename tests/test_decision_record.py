@@ -16,20 +16,22 @@ class DecisionRecordTests(unittest.TestCase):
         x=example_inputs();x["demand"]["contacts"]=40
         x["gates"].update(min_service=0,max_abandonment=1,max_annual_cost_change=10000000,max_missed_break_minutes=4800,max_resolution_loss_pp=2)
         cls.plan=build(b,r,x,"combined",runs=10)
+        from insurflow.plan_sensitivity import assess_sensitivity
+        cls.sens=[{"id":i+10,"actor":"analyst","recorded_at":"2026-01-01T00:00:00Z","result":assess_sensitivity(b,r,cls.plan,name)} for i,name in enumerate(("base","compound_pressure"))]
         cls.safe={"id":2,"actor":"analyst","recorded_at":"2026-01-01T00:00:00Z","result":assess(cls.plan,template(cls.plan,"safe"))}
         cls.harm={"id":3,"actor":"analyst","recorded_at":"2026-01-01T00:01:00Z","result":assess(cls.plan,template(cls.plan,"harm"))}
     def test_positive_review_and_later_pilot(self):
-        r=review(self.plan,1,[self.safe],2,"candidate_for_further_review","Review only.","reviewer","analyst")
+        r=review(self.plan,1,[self.safe],2,"candidate_for_further_review","Review only.","reviewer","analyst",self.sens)
         entry={"id":4,"recorded_at":"2026-01-01T00:02:00Z","result":r}
-        b=bundle(self.plan,1,[self.safe],[entry],"analyst")
+        b=bundle(self.plan,1,[self.safe],[entry],"analyst",self.sens)
         self.assertEqual(b["status"],"candidate_for_further_review")
         self.assertTrue(b["review_current"])
         self.assertEqual(b["bundle_id"],fingerprint({k:v for k,v in b.items() if k!="bundle_id"}))
-        b=bundle(self.plan,1,[self.safe,self.harm],[entry],"analyst")
+        b=bundle(self.plan,1,[self.safe,self.harm],[entry],"analyst",self.sens)
         self.assertEqual(b["status"],"review_outdated")
     def test_conflicting_pilot_and_author_blocks(self):
         for pilots,actor,author,pilot_id in (([self.safe,self.harm],"reviewer","analyst",2),([self.safe],"analyst","analyst",2),([self.safe],"analyst","other",2),([self.safe],"reviewer","analyst",3),([],"reviewer","analyst",None)):
-            with self.assertRaises(ValueError):review(self.plan,1,pilots,pilot_id,"candidate_for_further_review","Review only.",actor,author)
+            with self.assertRaises(ValueError):review(self.plan,1,pilots,pilot_id,"candidate_for_further_review","Review only.",actor,author,self.sens)
     def test_html_escapes_review_note(self):
         r=review(self.plan,1,[self.harm],3,"needs_work","<script>alert(1)</script>","reviewer","analyst")
         b=bundle(self.plan,1,[self.harm],[{"id":4,"recorded_at":"2026-01-01T00:02:00Z","result":r}],"analyst")
@@ -48,3 +50,14 @@ class DecisionRecordTests(unittest.TestCase):
                 for i in range(105):write("c"*64,i)
                 self.assertEqual([r["id"] for r in store.history("a"*64,"investigation_pilot",limit=100,parent="b"*64)],[target["id"]])
             finally:store.close()
+
+    def test_sensitivity_required_and_outdated_review(self):
+        with self.assertRaises(ValueError):review(self.plan,1,[self.safe],2,"candidate_for_further_review","Review only.","reviewer","analyst")
+        with self.assertRaises(ValueError):review(self.plan,1,[self.safe],2,"candidate_for_further_review","Review only.","reviewer","analyst",self.sens[:1])
+        r=review(self.plan,1,[self.safe],2,"needs_work","More evidence.","reviewer","analyst")
+        entry={"id":4,"recorded_at":"2026-01-01T00:02:00Z","result":r}
+        self.assertEqual(bundle(self.plan,1,[self.safe],[entry],"analyst")["status"],"needs_work")
+        self.assertEqual(bundle(self.plan,1,[self.safe],[entry],"analyst",self.sens)["status"],"review_outdated")
+        legacy=copy.deepcopy(r);legacy["schema"]="insurflow-investigation-review-v1";legacy.pop("sensitivity_refs")
+        legacy["evidence_id"]=fingerprint({k:v for k,v in legacy.items() if k!="evidence_id"})
+        self.assertEqual(bundle(self.plan,1,[self.safe],[{**entry,"result":legacy}],"analyst")["status"],"review_outdated")

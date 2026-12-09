@@ -58,6 +58,6 @@ def assess_sensitivity(book,records,plan,scenario="base"):
             "limitations":["Replays the recorded scenario using the original servicing transfers, seeds, technology costs and decision gates.",
                            "Each variant has its own current-operation comparator. Lognormal handling uses log-scale sigma 1; arrival and patience draws remain fixed.",
                            "Home-priority dispatch is a hypothetical stress case, not a proposed policy. These are not independent operational observations.",
-                           "This supplementary export is not an audit record, does not alter the original plan or review, and cannot establish deployment readiness."]}
+                           "A preview is supplementary evidence. Recording it retains the original plan and makes prior reviews historical; it cannot establish deployment readiness."]}
     result["report_id"]=fingerprint(result)
     return result

@@ -149,7 +149,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if access:
                         access.logout(self.token())
                     return self.json_response(200,{"status":"signed_out"},(("Set-Cookie","insurflow_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"),))
-                action="review" if u.path in ("/api/review","/api/investigation-review") else "model" if u.path in ("/api/stress-search","/api/contract-preview","/api/workforce","/api/connected-workforce","/api/roster-search","/api/plan-sensitivity") or (u.path in ("/api/investment-evidence","/api/pilot-observations","/api/investigation-plan","/api/investigation-pilot") and "evidence_id" not in q) else "record"
+                action="review" if u.path in ("/api/review","/api/investigation-review") else "model" if u.path in ("/api/stress-search","/api/contract-preview","/api/workforce","/api/connected-workforce","/api/roster-search") or (u.path in ("/api/investment-evidence","/api/pilot-observations","/api/investigation-plan","/api/investigation-pilot","/api/plan-sensitivity") and "evidence_id" not in q) else "record"
                 identity=self.authorise(action)
                 if identity is None:
                     return
@@ -173,12 +173,15 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     entry=self.record("review",result,identity)
                     return self.json_response(201,{**result,"audit":entry})
                 if u.path=="/api/plan-sensitivity":
-                    if set(q)!={"investigation_id","scenario"} or type(q["investigation_id"]) is not int or q["investigation_id"]<1:
+                    if set(q) not in ({"investigation_id","scenario"},{"investigation_id","scenario","evidence_id"}) or type(q["investigation_id"]) is not int or q["investigation_id"]<1:
                         raise ValueError("Invalid recorded plan sensitivity request")
                     plan=audit.get(dataset_id,"investigation",q["investigation_id"])
                     result=calculations.calculate("plan-sensitivity",{"evidence_id":plan["evidence_id"],"scenario":q["scenario"]},lambda x:assess_sensitivity(book,records,plan,x["scenario"]))
-                    if self.authorise("model") is None:return
-                    return self.json_response(200,result)
+                    identity=self.authorise(action)
+                    if identity is None:return
+                    if "evidence_id" not in q:return self.json_response(200,result)
+                    if result["report_id"]!=q["evidence_id"]:raise ValueError("Sensitivity changed; preview again before recording")
+                    return self.json_response(201,{**result,"audit":self.record("investigation_sensitivity",result,identity)})
                 if u.path=="/api/roster-search":
                     if set(q)!={"inputs","strategy","stress","budget"}:
                         raise ValueError("Invalid roster search request")
@@ -186,12 +189,17 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if self.authorise("model") is None:return
                     return self.json_response(200,result)
                 if u.path=="/api/investigation-review":
-                    if not access or set(q)!={"investigation_id","pilot_id","verdict","note"}:
+                    if not access or set(q)!={"investigation_id","pilot_id","verdict","note","expected_bundle_id"} or type(q["investigation_id"]) is not int or q["investigation_id"]<1:
                         raise ValueError("Authenticated reviewer required")
                     with audit.lock:
                         plan=audit.get(dataset_id,"investigation",q["investigation_id"])
                         pilots=audit.history(dataset_id,"investigation_pilot",limit=100,parent=plan["evidence_id"])
-                        result=review_investigation(plan,q["investigation_id"],pilots,q["pilot_id"],q["verdict"],q["note"],identity["username"],audit.author(dataset_id,"investigation",q["investigation_id"]))
+                        sensitivities=audit.history(dataset_id,"investigation_sensitivity",limit=100,parent=plan["evidence_id"])
+                        reviews=audit.history(dataset_id,"investigation_review",limit=100,parent=plan["evidence_id"])
+                        author=audit.author(dataset_id,"investigation",q["investigation_id"])
+                        current=decision_bundle(plan,q["investigation_id"],pilots,reviews,author,sensitivities)
+                        if current["bundle_id"]!=q["expected_bundle_id"]:raise ValueError("Decision evidence changed; reopen the investigation before reviewing")
+                        result=review_investigation(plan,q["investigation_id"],pilots,q["pilot_id"],q["verdict"],q["note"],identity["username"],author,sensitivities)
                         entry=self.record("investigation_review",result,identity)
                     return self.json_response(201,{**result,"audit":entry})
                 if u.path in ("/api/investigation-plan","/api/investigation-pilot"):
@@ -463,8 +471,9 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         with audit.lock:
                             pilots=audit.history(dataset_id,"investigation_pilot",limit=100,parent=plan["evidence_id"])
                             reviews=audit.history(dataset_id,"investigation_review",limit=100,parent=plan["evidence_id"]) if access else []
-                            payload={"plan":plan,"pilots":pilots,"reviews":reviews,
-                                     "decision":decision_bundle(plan,int(q["id"][0]),pilots,reviews,audit.author(dataset_id,"investigation",int(q["id"][0])) if access else None)["status"]}
+                            sensitivities=audit.history(dataset_id,"investigation_sensitivity",limit=100,parent=plan["evidence_id"])
+                            bundle=decision_bundle(plan,int(q["id"][0]),pilots,reviews,audit.author(dataset_id,"investigation",int(q["id"][0])) if access else None,sensitivities)
+                            payload={"plan":plan,"pilots":pilots,"reviews":reviews,"sensitivities":sensitivities,"sensitivity_status":bundle["sensitivity_status"],"bundle_id":bundle["bundle_id"],"decision":bundle["status"]}
                     else:raise ValueError("Invalid investigation query")
                 except (ValueError,TypeError,KeyError) as exc:status,payload=422,{"error":str(exc)}
             elif u.path=="/api/investigation-brief":
@@ -477,7 +486,8 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         plan=audit.get(dataset_id,"investigation",entry_id)
                         pilots=audit.history(dataset_id,"investigation_pilot",limit=100,parent=plan["evidence_id"])
                         reviews=audit.history(dataset_id,"investigation_review",limit=100,parent=plan["evidence_id"]) if access else []
-                        report=decision_bundle(plan,entry_id,pilots,reviews,audit.author(dataset_id,"investigation",entry_id) if access else None)
+                        sensitivities=audit.history(dataset_id,"investigation_sensitivity",limit=100,parent=plan["evidence_id"])
+                        report=decision_bundle(plan,entry_id,pilots,reviews,audit.author(dataset_id,"investigation",entry_id) if access else None,sensitivities)
                     if q["format"][0]=="html":
                         return self.send_payload(200,html_brief(report).encode(),"text/html; charset=utf-8",(("Content-Disposition","attachment; filename=insurflow-decision-brief.html"),))
                     return self.json_response(200,report)

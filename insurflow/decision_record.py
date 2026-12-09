@@ -13,7 +13,36 @@ def valid_pilot(plan,pilot):
 def pilot_refs(pilots):
     return [{"id":e["id"],"evidence_id":e["result"]["evidence_id"]} for e in sorted(pilots,key=lambda e:e["id"])]
 
-def review(plan,investigation_id,pilots,pilot_id,verdict,note,actor,plan_author):
+def sensitivity_refs(plan,entries):
+    if len(entries)>=100:raise ValueError("Incomplete sensitivity history")
+    refs=[]
+    for e in sorted(entries,key=lambda e:e["id"]):
+        r=e["result"]
+        if (r.get("schema")!="insurflow-plan-sensitivity-v1" or r.get("dataset_id")!=plan["dataset_id"]
+            or r.get("plan_id")!=plan["plan_id"] or r.get("investment_evidence_id")!=plan["evidence_id"]
+            or r.get("scenario") not in ("base","compound_pressure") or r.get("strategy")!=plan["strategy"]
+            or r.get("reference_replayed") is not True
+            or r.get("report_id")!=fingerprint({k:v for k,v in r.items() if k!="report_id"})):
+            raise ValueError("Invalid sensitivity evidence")
+        reference=next(s["report"] for s in plan["scenarios"] if s["name"]==r["scenario"])
+        if r["reference_report_id"]!=reference["report_id"]:
+            raise ValueError("Sensitivity reference differs from recorded scenario")
+        expected={(d,p) for d in ("exponential","lognormal") for p in ("reservation","fcfs","home_priority")}
+        variants=r["variants"]
+        if len(variants)!=6 or {(v["distribution"],v["routing"]) for v in variants}!=expected:
+            raise ValueError("Incomplete sensitivity variants")
+        failed=any(v["unmet_checks"] for v in variants)
+        if r["status"]!=("sensitivity_review_required" if failed else "modelled_checks_met"):
+            raise ValueError("Sensitivity status differs from checks")
+        refs.append({"id":e["id"],"report_id":r["report_id"],"scenario":r["scenario"]})
+    return refs
+
+def sensitivity_state(entries):
+    if any(e["result"]["status"]!="modelled_checks_met" for e in entries):return "sensitivity_review_required"
+    if {e["result"]["scenario"] for e in entries}!={"base","compound_pressure"}:return "sensitivity_incomplete"
+    return "modelled_checks_met"
+
+def review(plan,investigation_id,pilots,pilot_id,verdict,note,actor,plan_author,sensitivities=()):
     check_integrity(plan)
     if actor==plan_author or not isinstance(actor,str) or not actor:
         raise ValueError("Review requires a different authenticated author")
@@ -25,41 +54,45 @@ def review(plan,investigation_id,pilots,pilot_id,verdict,note,actor,plan_author)
         raise ValueError("Incomplete or invalid linked pilot history")
     if any(e.get("actor")==actor for e in pilots):
         raise ValueError("Reviewer must not have authored the underlying pilot evidence")
+    refs=sensitivity_refs(plan,sensitivities)
+    if any(e.get("actor")==actor for e in sensitivities):raise ValueError("Reviewer must not have authored sensitivity evidence")
     selected=next((e for e in pilots if e["id"]==pilot_id),None)
     if pilot_id is not None and selected is None:
         raise ValueError("Pilot belongs to a different investigation or dataset")
     if verdict=="candidate_for_further_review" and (
         plan["strategy"]=="roster_only" or plan["status"]!="planning_checks_met" or not selected
-        or any(e["result"]["decision_status"]!="candidate_for_further_review" for e in pilots)):
-        raise ValueError("Unmet or conflicting planning or pilot checks cannot be cleared")
-    result={"schema":"insurflow-investigation-review-v1","dataset_id":plan["dataset_id"],
+        or any(e["result"]["decision_status"]!="candidate_for_further_review" for e in pilots)
+        or sensitivity_state(sensitivities)!="modelled_checks_met"):
+        raise ValueError("Unmet or incomplete planning, pilot or sensitivity checks cannot be cleared")
+    result={"schema":"insurflow-investigation-review-v2","dataset_id":plan["dataset_id"],
             "plan_id":plan["plan_id"],"investment_evidence_id":plan["evidence_id"],"investigation_id":investigation_id,
             "reason":plan["reason"],"option":plan["option"],"pilot_id":pilot_id,
             "pilot_evidence_id":selected["result"]["evidence_id"] if selected else None,
-            "pilot_refs":pilot_refs(pilots),"status":verdict,"reviewer":actor,"note":note.strip(),
+            "pilot_refs":pilot_refs(pilots),"sensitivity_refs":refs,"status":verdict,"reviewer":actor,"note":note.strip(),
             "limitations":["Review is of recorded synthetic evidence only. No deployment authorised.",
-                           "A subsequent pilot record makes this review historical until the expanded evidence is reviewed."]}
+                           "A subsequent pilot or sensitivity record makes this review historical until the expanded evidence is reviewed."]}
     result["evidence_id"]=fingerprint(result)
     return result
 
-def bundle(plan,investigation_id,pilots,reviews,author=None):
+def bundle(plan,investigation_id,pilots,reviews,author=None,sensitivities=()):
     check_integrity(plan)
     if len(pilots)>=100 or len(reviews)>=100:
         raise ValueError("Linked history exceeds review limit; no complete brief can be produced")
     if any(not valid_pilot(plan,e["result"]) for e in pilots):
         raise ValueError("Invalid pilot evidence")
+    refs=sensitivity_refs(plan,sensitivities)
     for e in reviews:
         r=e["result"]
-        if (r.get("schema")!="insurflow-investigation-review-v1" or r.get("dataset_id")!=plan["dataset_id"]
+        if (r.get("schema") not in ("insurflow-investigation-review-v1","insurflow-investigation-review-v2") or r.get("dataset_id")!=plan["dataset_id"]
             or r.get("plan_id")!=plan["plan_id"] or r.get("investment_evidence_id")!=plan["evidence_id"]
             or r.get("investigation_id")!=investigation_id
             or r.get("evidence_id")!=fingerprint({k:v for k,v in r.items() if k!="evidence_id"})):
             raise ValueError("Invalid review evidence")
     latest=max(reviews,key=lambda e:e["id"]) if reviews else None
-    current=bool(latest and latest["result"]["pilot_refs"]==pilot_refs(pilots))
+    current=bool(latest and latest["result"]["schema"]=="insurflow-investigation-review-v2" and latest["result"]["pilot_refs"]==pilot_refs(pilots) and latest["result"]["sensitivity_refs"]==refs)
     status="review_pending" if latest is None else "review_outdated" if not current else latest["result"]["status"]
-    result={"schema":"insurflow-decision-record-v1","investigation_id":investigation_id,"dataset_id":plan["dataset_id"],
-            "plan_author":author,"plan":plan,"pilots":pilots,"reviews":reviews,"review_current":current,"status":status,
+    result={"schema":"insurflow-decision-record-v2","investigation_id":investigation_id,"dataset_id":plan["dataset_id"],
+            "plan_author":author,"plan":plan,"pilots":pilots,"reviews":reviews,"sensitivities":list(sensitivities),"sensitivity_status":sensitivity_state(sensitivities),"review_current":current,"status":status,
             "limitations":["This is a point-in-time export of synthetic research evidence, not authorisation or verified commercial impact.",
                            "Record fingerprints detect accidental changes; external recipients do not possess the keyed audit secret.",
                            "Pilot outcomes do not verify annual staffing costs, workforce schedules or actual queue performance."]}
@@ -89,6 +122,10 @@ def html_brief(b):
         r=entry["result"]
         for product,values in r["products"].items():
             pilot_rows.append(f'<tr><td>#{entry["id"]}</td><td>{label(product)}</td><td>{values["observation_count"]}</td><td>{label(values["evaluation"]["status"])}</td><td>{label(r["decision_status"])}</td></tr>')
+    sensitivity_rows=[]
+    for entry in b.get("sensitivities",[]):
+        r=entry["result"]
+        sensitivity_rows.append(f'<tr><td>#{entry["id"]}</td><td>{label(r["scenario"])}</td><td>{label(r["status"])}</td><td>{sum(len(v["unmet_checks"]) for v in r["variants"])}</td></tr>')
     review_rows=[]
     for entry in b["reviews"]:
         r=entry["result"]
@@ -102,5 +139,6 @@ def html_brief(b):
     <table><thead><tr><th>Scenario</th><th>Queue service P05</th><th>Abandonment P95</th><th>Annual cost change P95</th><th>Checks met</th></tr></thead><tbody>{"".join(rows)}</tbody></table>
     <h2>03 / Unmet or insufficient checks</h2><ul>{"".join(failed) or "<li>All modelled checks met.</li>"}</ul>
     <h2>04 / Supplied synthetic pilot evidence</h2><table><thead><tr><th>Record</th><th>Product</th><th>Observations</th><th>Outcome</th><th>Decision screen</th></tr></thead><tbody>{"".join(pilot_rows) or '<tr><td colspan="5">No recorded pilot.</td></tr>'}</tbody></table>
-    <h2>05 / Independent account review</h2>{"".join(review_rows) or "<p>No recorded reviewer assessment.</p>"}
-    <h2>06 / Evidence provenance</h2><p class="note">Plan author: {esc(b["plan_author"] or "Unsealed demonstration")}<br>Dataset: {esc(b["dataset_id"])}<br>Plan: {esc(p["evidence_id"])}<br>Bundle: {esc(b["bundle_id"])}</p><p class="note">{esc(" ".join(b["limitations"]))}</p></main></body></html>'''
+    <h2>05 / Recorded assumption challenges</h2><p>{label(b.get("sensitivity_status","sensitivity_incomplete"))}. Synthetic alternatives do not establish actual outcomes.</p><table><thead><tr><th>Record</th><th>Scenario</th><th>Outcome</th><th>Unmet checks across variants</th></tr></thead><tbody>{"".join(sensitivity_rows) or '<tr><td colspan="4">No recorded sensitivity.</td></tr>'}</tbody></table>
+    <h2>06 / Independent account review</h2>{"".join(review_rows) or "<p>No recorded reviewer assessment.</p>"}
+    <h2>07 / Evidence provenance</h2><p class="note">Plan author: {esc(b["plan_author"] or "Unsealed demonstration")}<br>Dataset: {esc(b["dataset_id"])}<br>Plan: {esc(p["evidence_id"])}<br>Bundle: {esc(b["bundle_id"])}</p><p class="note">{esc(" ".join(b["limitations"]))}</p></main></body></html>'''

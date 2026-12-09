@@ -268,7 +268,17 @@ class SecureWorkspaceTests(unittest.TestCase):
             result,_=self.request("/api/investigation-pilot",{**body,"evidence_id":result["evidence_id"]},role="analyst",expected=201)
             return result["audit"]["id"]
         pilot=record_pilot("safe")
-        review={"investigation_id":i,"pilot_id":pilot,"verdict":"candidate_for_further_review","note":"Synthetic planning only."}
+        path="/api/investigation-brief?format=json&id="+str(i)
+        before,_=self.request(path,role="reviewer")
+        review={"investigation_id":i,"pilot_id":pilot,"verdict":"candidate_for_further_review","note":"Synthetic planning only.","expected_bundle_id":before["bundle_id"]}
+        self.request("/api/investigation-review",review,role="reviewer",expected=422)
+        for scenario in ("base","compound_pressure"):
+            req_s={"investigation_id":i,"scenario":scenario}
+            s,_=self.request("/api/plan-sensitivity",req_s,role="analyst")
+            self.request("/api/plan-sensitivity",{**req_s,"evidence_id":s["report_id"]},role="reviewer",expected=403)
+            self.request("/api/plan-sensitivity",{**req_s,"evidence_id":s["report_id"]},role="analyst",expected=201)
+        self.request("/api/investigation-review",review,role="reviewer",expected=422)
+        now,_=self.request(path,role="reviewer");review["expected_bundle_id"]=now["bundle_id"]
         self.request("/api/investigation-review",review,role="analyst",expected=403)
         self.request("/api/investigation-review",review,role="viewer",expected=403)
         r,_=self.request("/api/investigation-review",review,role="reviewer",expected=201)
@@ -281,6 +291,7 @@ class SecureWorkspaceTests(unittest.TestCase):
         b,_=self.request(path,role="viewer")
         self.assertEqual(b["status"],"review_outdated")
         self.request("/api/investigation-review",review,role="reviewer",expected=422)
+        review["expected_bundle_id"]=b["bundle_id"]
         r,_=self.request("/api/investigation-review",{**review,"verdict":"needs_work"},role="reviewer",expected=201)
         self.assertEqual(r["status"],"needs_work")
     def test_cached_plan_still_requires_role_and_fingerprint(self):

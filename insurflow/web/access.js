@@ -13,7 +13,7 @@ async function sessionContext(){
 function applyRole(){
  if(!accessContext.secure||!accessContext.identity)return;
  const role=accessContext.identity.role;
- const recordNames=new Set(["Record dossier","Record investment case","Record supplied pilot","Record pilot evidence","Run reconciliation","Record investigation","Record investigation pilot"]);
+ const recordNames=new Set(["Record dossier","Record investment case","Record supplied pilot","Record pilot evidence","Run reconciliation","Record investigation","Record investigation pilot","Record sensitivity evidence"]);
  const modelNames=new Set(["Preview investment evidence","Evaluate supplied observations","Preview hypothetical amendment","Search feasible combinations","Compare intraday rosters","Run connected comparison","Run planning and stress tests","Evaluate supplied pilot","Search roster alternatives","Run recorded sensitivity"]);
  for(const b of document.querySelectorAll("#content button")){
   const name=b.textContent.trim();
