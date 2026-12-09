@@ -238,3 +238,16 @@ class SecureWorkspaceTests(unittest.TestCase):
         x=example_inputs()
         self.request("/api/connected-workforce",x,expected=401)
         self.request("/api/connected-workforce",x,role="viewer",expected=403)
+    def test_guided_investigation_permissions(self):
+        from insurflow.connected_workforce import example_inputs
+        x=example_inputs();x["demand"]["contacts"]=40
+        req={"inputs":x,"strategy":"combined","stress":.2}
+        self.request("/api/investigation",expected=401)
+        self.request("/api/investigation-plan",req,role="viewer",expected=403)
+        r,_=self.request("/api/investigation-plan",req,role="analyst")
+        saved={**req,"evidence_id":r["evidence_id"]}
+        self.request("/api/investigation-plan",saved,role="reviewer",expected=403)
+        v,_=self.request("/api/investigation-plan",saved,role="analyst",expected=201)
+        self.assertEqual(v["audit"]["actor"],"analyst")
+        result,_=self.request("/api/investigation?id="+str(v["audit"]["id"]),role="viewer")
+        self.assertEqual(result["plan"],r)

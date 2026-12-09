@@ -353,3 +353,24 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(len(r["options"]),4)
         self.assertEqual(r["dataset_id"],self.read("/api/linked")["dataset_id"])
         self.assertEqual(r["report_id"],fingerprint({k:v for k,v in r.items() if k!="report_id"}))
+    def test_guided_investigation_record_and_resume(self):
+        from insurflow.investigation import template
+        from insurflow.evidence import fingerprint
+        d=self.read("/api/investigation")
+        x=d["inputs"];x["demand"]["contacts"]=40
+        request={"inputs":x,"strategy":"combined","stress":.2}
+        preview=self.post("/api/investigation-plan",request,expected=200)
+        self.assertEqual(preview["evidence_id"],fingerprint({k:v for k,v in preview.items() if k!="evidence_id"}))
+        with self.assertRaises(HTTPError) as err:
+            self.post("/api/investigation-plan",{**request,"evidence_id":"0"*64},expected=201)
+        self.assertEqual(err.exception.code,422)
+        saved=self.post("/api/investigation-plan",{**request,"evidence_id":preview["evidence_id"]},expected=201)
+        i=saved["audit"]["id"]
+        self.assertEqual(self.read("/api/investigation?id="+str(i))["plan"],preview)
+        payload={"investigation_id":i,"csv":template(preview,"harm")}
+        pilot=self.post("/api/investigation-pilot",payload,expected=200)
+        self.assertEqual(pilot["decision_status"],"review_required")
+        self.post("/api/investigation-pilot",{**payload,"evidence_id":pilot["evidence_id"]},expected=201)
+        resumed=self.read("/api/investigation?id="+str(i))
+        self.assertEqual(resumed["pilots"][0]["result"],pilot)
+        self.assertIn(i,[r["id"] for r in self.read("/api/investigation")["history"]])

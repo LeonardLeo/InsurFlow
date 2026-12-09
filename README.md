@@ -2,6 +2,8 @@
 
 Policy servicing decisions can affect both operating costs and the quality of customer support. InsurFlow explores how an insurer could compare those effects before changing a workflow.
 
+Start with **Guided investigation** in the workspace. It ranks recorded workload, lets you design a connected technology and roster intervention, tests the selected strategy under four conditions, and records separately supplied product-specific pilot evidence. The nine specialist workspaces remain available for deeper exploration.
+
 InsurFlow is a local insurance operations research prototype that links a fictional insurance book to servicing journeys, decision simulations, capacity planning and controlled verification. It is not a Hastings product, a Guidewire integration, or a compliance assessment.
 
 ## Run
@@ -55,7 +57,7 @@ In another terminal:
 python -m insurflow.ingestion --port 8080 --limit 100
 ```
 
-The report contains a reconciliation manifest and cross-department analytics. Import rejects inconsistent page totals, duplicate identifiers, missing records detectable from reported counts and invalid record relationships. Temporary HTTP failures receive bounded retries. The source is a local, read-only synthetic API, not a Guidewire endpoint. This does not verify completeness against an independent source or provide snapshot isolation for changing datasets. Do not expose the mock server to external networks or use real customer records.
+The report contains a reconciliation manifest and cross-department analytics. Import rejects inconsistent page totals, duplicate identifiers, missing records detectable from reported counts and invalid record relationships. Temporary HTTP failures receive bounded retries. The source is a local, read-only synthetic API, not a Guidewire endpoint. The basic ingestion command does not establish independent source completeness. The management workspace additionally verifies stable snapshot manifests and content digests. Do not expose the mock server to external networks or use real customer records.
 
 ## Open the management workspace
 
@@ -63,7 +65,7 @@ The report contains a reconciliation manifest and cross-department analytics. Im
 python -m insurflow.workspace --demo --customers 1000 --port 8090 --audit-db insurflow-history.sqlite3
 ```
 
-Open http://127.0.0.1:8090 in your browser. The nine workspaces cover business performance, process intelligence, policy journeys, interventions, capacity planning, investment strategy, policy and billing, benefit verification and integration reliability. The management workspace links servicing events to the same fictional insurance policies and customers. Integration uses the mock API contract in process; the separate ingestion command demonstrates HTTP transport. The workspace is a local research prototype with explicit demo and authenticated modes. Demo history is unsealed. Do not expose it to external networks or use real customer information.
+Open http://127.0.0.1:8090 in your browser. The specialist workspaces cover business performance, process intelligence, policy journeys, interventions, capacity planning, investment strategy, policy and billing, benefit verification and integration reliability. The management workspace links servicing events to the same fictional insurance policies and customers. Integration uses the mock API contract in process; the separate ingestion command demonstrates HTTP transport. The workspace is a local research prototype with explicit demo and authenticated modes. Demo history is unsealed. Do not expose it to external networks or use real customer information.
 
 ## Connected decisions and policy billing
 
@@ -147,3 +149,9 @@ The benchmark measures workspace startup and concurrent read latency, and checks
 ## Intraday roster experiments
 
 Capacity planning includes a paired roster workbench alongside the original fixed-headcount model. Configure home, motor and flexible teams, shift start and end times, scheduled breaks, demand mix and handling assumptions. Compare the same generated contacts across both rosters. The report includes half-hour service, skill-level results, paid time, missed breaks, overtime, cost uncertainty and decision checks. Export the original fingerprinted JSON for reproducibility. This is a fictional operating-day experiment, not a workforce forecast or staffing instruction. See [intraday workforce methodology](docs/workforce.md).
+
+## Development distribution
+
+Build an installable wheel with `python -m build --wheel` (install the build tool first). The installed entry points are `insurflow-workspace --demo` and `insurflow-demo --output executive-demo.json`. CI installs the wheel outside the checkout and exercises its packaged assets. No package has been published to PyPI.
+
+See [guided investigation methodology](docs/guided-investigation.md) for the new connected evidence lifecycle and boundaries.

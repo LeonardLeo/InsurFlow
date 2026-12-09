@@ -18,7 +18,7 @@ with make_server(customers=100,port=0) as server:
     try:
         with urlopen(base+"/") as response:
             assert "Insur" in response.read().decode()
-        for asset in ("style.css","app.js","access.js","workforce.js","connected-workforce.js","rebilling.js","login.js"):
+        for asset in ("style.css","app.js","access.js","workforce.js","connected-workforce.js","investigation.js","rebilling.js","login.js"):
             with urlopen(base+"/"+asset) as response:
                 assert response.status==200 and len(response.read())>100
         with urlopen(base+"/api/overview") as response:
