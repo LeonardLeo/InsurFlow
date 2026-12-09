@@ -22,8 +22,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install build==1.2.2.post1
-      - run: python -m build --wheel
+      - run: python -m pip install build==1.2.2.post1 setuptools==75.8.2 wheel==0.45.1
+      - name: Build with fixed source timestamp
+        shell: pwsh
+        run: |
+          $env:SOURCE_DATE_EPOCH = (git show -s --format=%ct HEAD).Trim()
+          $env:PYTHONHASHSEED = '0'
+          python -m build --wheel --no-isolation
+
       - name: Isolated native installation and verification
         shell: pwsh
         run: |
