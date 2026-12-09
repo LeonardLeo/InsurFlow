@@ -49,26 +49,85 @@ function reviewPanel(){
 
 function startAccess(){new MutationObserver(applyRole).observe(document.getElementById("content"),{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});return sessionContext();}
 
+// Named task groups retain every specialist panel without forcing a long report.
+const workspacePreferences=new Map();
+const workspaceSections={
+ overview:[["summary","Operating review","Understand the book and identify the next investigation."],["book","Book and retention","Inspect payment and conversion evidence."]],
+ diagnosis:[["summary","Failure review","Compare recorded failure categories and their workload."],["journeys","Journey explorer","Inspect observed activity sequences and transitions."]],
+ linked:[["summary","Servicing outcomes","Review the selected product and customer cohort."],["monitor","Historical change","Compare equal historical windows and investigate changes."],["policy","Policy investigation","Inspect individual linked policy records and timelines."]],
+ decisions:[["summary","Compare interventions","Compare conditional capacity value and resolution outcomes."],["evidence","Decision dossier","Build and preserve a selected intervention's supporting evidence."]],
+ staffing:[["summary","Capacity comparison","Compare aggregate staffing alternatives under the stated demand."],["roster","Intraday rosters","Design skill-based teams, shifts and breaks."]],
+ joint:[["summary","Business case","Compare the base investment alternatives and their costs."],["connected","Connected workforce","Combine technology assumptions with intraday rosters."],["stress","Search and stress","Explore alternative configurations under adverse conditions."],["evidence","Evidence record","Preserve a selected investment and its planning checks."]],
+ ledger:[["summary","Billing overview","Reconcile projected term and instalment balances."],["contracts","Contract amendments","Inspect effective versions and signed premium adjustments."],["rebilling","Repriced instalments","Examine the amendment-aware charge schedule."]],
+ verification:[["summary","Simulated pilot","Inspect the illustrative experiment and its cohort outcomes."],["supplied","Supplied observations","Evaluate separately supplied synthetic pilot observations."],["review","Reviewer assessment","Review recorded investment evidence with a separate account."]],
+ integration:[["summary","Source reconciliation","Inspect the pinned source and reconciled table inventory."],["faults","Fault investigation","Test controlled source failure scenarios."],["integrity","Evidence integrity","Verify the retained evidence history."]]
+};
+function taskGroup(view,child,title){
+ const has=k=>child.classList.contains(k);
+ if(view==="overview"&&["Payment and retention","Conversion by product"].includes(title))return "book";
+ if(view==="diagnosis"&&(has("journey-explorer")||title==="Most frequent observed journeys"))return "journeys";
+ if(view==="linked"&&has("monitoring-panel"))return "monitor";
+ if(view==="linked"&&(title==="Investigate a linked policy"||title==="Policy investigation preview"))return "policy";
+ if(view==="decisions"&&has("evidence-panel"))return "evidence";
+ if(view==="staffing"&&has("workforce-panel"))return "roster";
+ if(view==="joint"&&has("connected-workforce-panel"))return "connected";
+ if(view==="joint"&&has("stress-panel"))return "stress";
+ if(view==="joint"&&has("investment-evidence"))return "evidence";
+ if(view==="ledger"&&has("contract-panel"))return "contracts";
+ if(view==="ledger"&&has("rebilling-panel"))return "rebilling";
+ if(view==="verification"&&has("supplied-pilot"))return "supplied";
+ if(view==="verification"&&has("review-panel"))return "review";
+ if(view==="integration"&&has("incident-panel"))return "faults";
+ if(view==="integration"&&has("assurance-panel"))return "integrity";
+ return "summary";
+}
 function workspaceOutline(view,content){
  const target=$("workspace-outline");target.replaceChildren();target.hidden=true;
+ const config=workspaceSections[view];
+ if(!config)return;
  const named=[];
  for(const child of content.children){
-  let heading=child.querySelector("h2");
-  let title=child.classList.contains("metrics")?"Key measures":child.classList.contains("visual-grid")?"Performance charts":child.classList.contains("executive-review")?"Executive investigation brief":heading?.textContent;
-  if(!title&&child.classList.contains("pilot-verdict"))title="Evidence screen";
-  if(!title&&child.classList.contains("note"))title="Modelling limitations";
-  if(title)named.push([child,title]);
+  const heading=child.querySelector("h2");
+  const title=child.classList.contains("metrics")?"Key measures":child.classList.contains("visual-grid")?"Performance charts":child.classList.contains("executive-review")?"Executive investigation brief":heading?.textContent||"Supporting context";
+  // Keep standalone modelling caveats visible under every focus.
+  if(child.classList.contains("note"))continue;
+  named.push({panel:child,title,group:taskGroup(view,child,title)});
  }
- if(named.length<3)return;
+ if(named.length<2)return;
+ const available=config.filter(([id])=>named.some(n=>n.group===id));
+ const groups=node("div",null,"workspace-task-nav");groups.setAttribute("role","group");groups.setAttribute("aria-label","Workspace tasks");
+ const title=node("h2",null,"workspace-task-title"),help=node("p",null,"workspace-task-description"),count=node("span",null,"outline-count");
  const labelEl=node("label","Focus this workspace"),select=node("select");select.id="workspace-focus";labelEl.htmlFor=select.id;
  const all=node("option","All sections");all.value="all";select.append(all);
- named.forEach(([panel,title],i)=>{const option=node("option",title);option.value=String(i);select.append(option);});
- const help=node("span","Show one section or the complete workspace.","outline-help");
- const count=node("span",named.length+" sections","outline-count");
- target.append(labelEl,select,help,count);target.hidden=false;
- select.addEventListener("change",()=>{
-   const selected=select.value;
-   for(const [i,[panel]] of named.entries())panel.hidden=selected!=="all"&&Number(selected)!==i;
-   count.textContent=selected==="all"?named.length+" sections":"1 of "+named.length+" sections";
- });
+ const groupOptions=node("optgroup");groupOptions.label="Task sections";
+ const buttons=[];
+ for(const [id,name] of available){
+  const o=node("option",name);o.value="group:"+id;groupOptions.append(o);
+  const b=node("button",name,"workspace-task");b.type="button";b.dataset.focus=o.value;b.setAttribute("aria-pressed","false");groups.append(b);buttons.push(b);
+ }
+ select.append(groupOptions);
+ const panels=node("optgroup");panels.label="Individual panels";
+ named.forEach(({title},i)=>{const option=node("option",title);option.value=String(i);panels.append(option);});
+ select.append(panels);
+ const complete=node("button","All sections","workspace-task workspace-all");complete.type="button";complete.dataset.focus="all";complete.setAttribute("aria-pressed","false");groups.append(complete);buttons.push(complete);
+ const summary=node("div",null,"workspace-task-summary"),copy=node("div");copy.append(title,help);summary.append(copy,count);
+ const picker=node("div",null,"workspace-task-picker");picker.append(labelEl,select);
+ target.append(groups,summary,picker);target.hidden=false;
+ function apply(value){
+   if(![...select.options].some(o=>o.value===value))value="group:"+available[0][0];
+   select.value=value;
+   const task=value.startsWith("group:")?available.find(g=>g[0]===value.slice(6)):null;
+   const index=value==="all"||task?-1:Number(value);
+   let visible=0;
+   named.forEach((n,i)=>{const show=value==="all"||(task?n.group===task[0]:i===index);n.panel.hidden=!show;if(show)visible++;});
+   for(const b of buttons)b.setAttribute("aria-pressed",String(b.dataset.focus===value));
+   title.textContent=task?task[1]:value==="all"?"Complete workspace":named[index]?.title||"Selected panel";
+   help.textContent=task?task[2]:value==="all"?"Every analytical panel in this workspace.":"Inspect one panel without losing access to the rest of the workspace.";
+   count.textContent=visible+" of "+named.length+" panels";
+   target.dataset.focus=value;
+   if(task||value==="all")workspacePreferences.set(view,value);
+ }
+ select.addEventListener("change",()=>apply(select.value));
+ for(const b of buttons)b.addEventListener("click",()=>apply(b.dataset.focus));
+ apply(workspacePreferences.get(view)||"group:"+available[0][0]);
 }

@@ -14,6 +14,10 @@ def navigate(page,view):
         expect(selector).to_have_value(view)
     else:
         page.locator('button[data-view="'+view+'"]').click()
+    # Full-report legacy regression continues to exercise every original panel.
+    expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
+    focus=page.locator("#workspace-focus")
+    if focus.is_visible():focus.select_option("all")
 
 
 @pytest.fixture(scope="module")
