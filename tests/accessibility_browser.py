@@ -66,10 +66,31 @@ def audit_exports(browser,axe,results,output):
             assert regions.count()==page.locator("table").count()
             names=regions.evaluate_all("els=>els.map(e=>e.getAttribute('aria-label'))")
             assert len(names)==len(set(names)) and all(names)
+            contrast=[]
             for region in regions.all():
                 assert region.locator("caption").inner_text()==region.get_attribute("aria-label")
+                # Check explicit colours including clipped cells and short values.
+                ratios=region.locator("caption,th,td").evaluate_all("""els=>{
+                  const linear=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4};
+                  const luminance=s=>{const a=s.match(/[0-9.]+/g).map(Number);return .2126*linear(a[0])+.7152*linear(a[1])+.0722*linear(a[2])};
+                  return els.map(e=>{const c=getComputedStyle(e),a=luminance(c.color),b=luminance(c.backgroundColor);
+                    return {ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),background:c.backgroundColor}});
+                }""")
+                for item in ratios:
+                    assert item["background"].startswith("rgb("),item
+                    assert item["ratio"]>=4.5,item
+                contrast.extend(item["ratio"] for item in ratios)
                 assert region.locator("thead th:not([scope=col])").count()==0
                 region.focus();expect(region).to_be_focused()
+                if size=="mobile" and region.evaluate("e=>e.scrollWidth>e.clientWidth"):
+                    region.evaluate("e=>e.scrollLeft=0")
+                    page.keyboard.press("ArrowRight")
+                    page.wait_for_function("e=>e.scrollLeft>0",arg=region.element_handle(),timeout=3000)
+                    region.evaluate("e=>e.scrollLeft=0")
+            results[-1]["explicit_cell_contrast"]={"cells":len(contrast),"minimum_ratio":min(contrast)}
+            if size=="mobile":
+                assert page.locator(".report-scroll-hint:visible").count()==regions.count()
+            else:assert page.locator(".report-scroll-hint:visible").count()==0
             page.screenshot(path=str(output/(name+"-"+size+".png")),full_page=True)
             page.close()
 
