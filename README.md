@@ -192,3 +192,5 @@ Generate a neutral decision-assembly evaluation kit using `python -m insurflow.e
 
 
 See [offline recovery](docs/recovery.md) and [financial projection assurance](docs/financial-assurance.md) for the new checkpoint-verified backup and exact ledger checks.
+
+The [numerical reproducibility notes](docs/numerical-reproducibility.md) describe the versioned portable executive and roster calculation profile and exact cross-platform CI checks. Historical guided plans retain their original calculation profile.

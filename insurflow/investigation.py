@@ -4,6 +4,7 @@ import csv
 import io
 import math
 from .connected_workforce import experiment,example_inputs
+from .numerics import LEGACY,PORTABLE,arrival_engine
 from .evidence import fingerprint,priorities
 from .investment_evidence import parse_observations
 from .verification import evaluate_pilot
@@ -12,14 +13,15 @@ SCHEMA="insurflow-investigation-v1"
 STRATEGIES=("roster_only","digital_only","combined")
 PILOT_HEADER=("product","plan_id","policy_id","arm","support_required","fallback_contact","resolved","handling_minutes")
 
-def build(book,records,inputs,strategy,stress=.2,runs=20,seed=42):
+def build(book,records,inputs,strategy,stress=.2,runs=20,seed=42,*,numerical_profile=LEGACY):
+    arrival_engine(numerical_profile)
     if strategy not in STRATEGIES or type(stress) not in (int,float) or not math.isfinite(stress) or not 0<=stress<=.5:
         raise ValueError("Invalid strategy or stress magnitude")
     if not isinstance(inputs,dict) or set(inputs)!=set(example_inputs()):
         raise ValueError("Invalid investigation inputs")
     records=list(records)
     inputs=deepcopy(inputs)
-    base=experiment(book,records,**inputs,runs=runs,seed=seed)
+    base=experiment(book,records,**inputs,runs=runs,seed=seed,numerical_profile=numerical_profile)
     workload=next((p for p in priorities(book,records)["priorities"] if p["reason"]==inputs["reason"]),None)
     if workload is None:
         raise ValueError("No recorded workload for this reason")
@@ -43,11 +45,14 @@ def build(book,records,inputs,strategy,stress=.2,runs=20,seed=42):
         raise ValueError("Stress scenario exceeds model limits; reduce baseline assumptions or stress")
     scenarios=[]
     for name,x in (("base",inputs),("demand_pressure",demand),("technology_underperformance",tech),("compound_pressure",compound)):
-        r=base if name=="base" else experiment(book,records,**x,runs=runs,seed=seed)
+        r=base if name=="base" else experiment(book,records,**x,runs=runs,seed=seed,numerical_profile=numerical_profile)
         scenarios.append({"name":name,"report":r})
     checks=[{"scenario":s["name"],"checks":next(o["checks"] for o in s["report"]["options"] if o["option"]==strategy)} for s in scenarios]
     passed=all(v["status"]=="met" for s in checks for v in s["checks"].values())
     identity={"schema":SCHEMA,"dataset_id":base["dataset_id"],"inputs":inputs,"strategy":strategy,"stress":stress,"seed":seed,"runs":runs}
+    if numerical_profile!=LEGACY:
+        identity["schema"]="insurflow-investigation-v2"
+        identity["numerical_profile"]=numerical_profile
     result={**identity,"plan_id":fingerprint(identity),"reason":inputs["reason"],"option":strategy,
             "status":"planning_checks_met" if passed else "planning_review_required",
             "workload":workload,"scenarios":scenarios,"checks":checks,
@@ -59,9 +64,14 @@ def build(book,records,inputs,strategy,stress=.2,runs=20,seed=42):
     return result
 
 def check_integrity(plan):
-    if plan.get("schema")!=SCHEMA or fingerprint({k:v for k,v in plan.items() if k!="evidence_id"})!=plan.get("evidence_id"):
+    if plan.get("schema") not in (SCHEMA,"insurflow-investigation-v2") or fingerprint({k:v for k,v in plan.items() if k!="evidence_id"})!=plan.get("evidence_id"):
         raise ValueError("Invalid investigation evidence")
     identity={k:plan[k] for k in ("schema","dataset_id","inputs","strategy","stress","seed","runs")}
+    if plan["schema"]=="insurflow-investigation-v2":
+        if plan.get("numerical_profile")!=PORTABLE:raise ValueError("Invalid numerical profile")
+        identity["numerical_profile"]=plan["numerical_profile"]
+        if any(s["report"].get("numerical_profile")!=PORTABLE for s in plan["scenarios"]):raise ValueError("Scenario numerical profile mismatch")
+    elif "numerical_profile" in plan:raise ValueError("Legacy plan cannot declare a new profile")
     if fingerprint(identity)!=plan["plan_id"]:
         raise ValueError("Invalid investigation plan identity")
 

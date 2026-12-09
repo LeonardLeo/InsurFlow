@@ -3,6 +3,7 @@ from copy import deepcopy
 import math
 from .workforce import teams
 from .investigation import build
+from .numerics import LEGACY,PORTABLE,arrival_engine
 from .evidence import fingerprint
 
 def candidates(proposal,flex_limit=1,offsets=(-30,0,30)):
@@ -36,7 +37,8 @@ def candidates(proposal,flex_limit=1,offsets=(-30,0,30)):
                 add(f"team {i+1}: flexible agents {delta:+d}",rows)
     return result
 
-def search(book,records,inputs,strategy="combined",stress=.2,budget=6,seed=42,runs=10):
+def search(book,records,inputs,strategy="combined",stress=.2,budget=6,seed=42,runs=10,*,numerical_profile=PORTABLE):
+    arrival_engine(numerical_profile)
     if strategy not in ("roster_only","combined") or type(budget) is not int or not 2<=budget<=12 or type(seed) is not int or type(runs) is not int or not 10<=runs<=20:
         raise ValueError("Invalid roster search parameters")
     if not isinstance(inputs,dict) or not isinstance(inputs.get("proposal"),list):
@@ -51,7 +53,7 @@ def search(book,records,inputs,strategy="combined",stress=.2,budget=6,seed=42,ru
     reports=[]
     for index in indices:
         name,roster=variants[index];x=deepcopy(inputs);x["proposal"]=roster
-        report=build(book,records,x,strategy,stress,runs=runs,seed=seed)
+        report=build(book,records,x,strategy,stress,runs=runs,seed=seed,numerical_profile=numerical_profile)
         failed=sum(v["status"]!="met" for s in report["checks"] for v in s["checks"].values())
         costs=[];services=[];abandonment=[]
         for s in report["scenarios"]:
@@ -68,7 +70,7 @@ def search(book,records,inputs,strategy="combined",stress=.2,budget=6,seed=42,ru
     if chosen:
         x=deepcopy(inputs);x["proposal"]=chosen["proposal"]
         # Separate seed stream; the search does not retry alternative candidates after holdout failure.
-        holdout=build(book,records,x,strategy,stress,runs=20,seed=seed+1000000)
+        holdout=build(book,records,x,strategy,stress,runs=20,seed=seed+1000000,numerical_profile=numerical_profile)
     status="no_feasible_candidate" if chosen is None else "holdout_review_required" if holdout["status"]!="planning_checks_met" else "candidate_for_further_review"
     result={"schema":"insurflow-roster-search-v1","dataset_id":report["dataset_id"],"inputs":inputs,"strategy":strategy,"stress":stress,
             "seed":seed,"runs":runs,"neighbourhood_size":len(variants),"evaluated":len(reports),"candidates":reports,
@@ -77,5 +79,8 @@ def search(book,records,inputs,strategy="combined",stress=.2,budget=6,seed=42,ru
                            "Search uses the same simulation seeds across candidates. A selected feasible candidate must pass an additional 20-run holdout seed stream.",
                            "Holdout is independent simulated randomness, not independent operational evidence. No substitution after a failed holdout.",
                            "No labour compliance, live scheduling or deployment approval. Candidate search retains summary and fingerprints; full planning evidence is reproducible from the retained inputs."]}
+    if numerical_profile!=LEGACY:
+        result["schema"]="insurflow-roster-search-v2"
+        result["numerical_profile"]=numerical_profile
     result["search_id"]=fingerprint(result)
     return result

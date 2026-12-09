@@ -7,6 +7,7 @@ from .evidence import priorities,fingerprint
 from .investigation import build,assess,template,check_integrity
 from .connected_workforce import example_inputs
 from .roster_search import search
+from .numerics import PORTABLE,LEGACY
 from .executive import table,money,pct,label
 
 SCHEMA="insurflow-executive-story-v1"
@@ -20,7 +21,7 @@ def blockers(plan):
             groups[group]+=1
     return groups
 
-def build_story(customers=1000,seed=42):
+def build_story(customers=1000,seed=42,*,numerical_profile=PORTABLE):
     if type(customers) is not int or not 1000<=customers<=10000 or type(seed) is not int:
         raise ValueError("Story requires 1000..10000 customers and integer seed")
     book,manifest,snapshot=import_snapshot(MemorySource(generate_book(customers,seed)).get)
@@ -31,8 +32,8 @@ def build_story(customers=1000,seed=42):
     inputs=example_inputs()
     inputs["reason"]=priority["reason"]
     # Fix the intervention, strategy, search budget and stress before seeing results.
-    plan=build(book,records,inputs,"combined",stress=.2,runs=20,seed=seed)
-    roster=search(book,records,inputs,"combined",stress=.2,budget=4,runs=10,seed=seed)
+    plan=build(book,records,inputs,"combined",stress=.2,runs=20,seed=seed,numerical_profile=numerical_profile)
+    roster=search(book,records,inputs,"combined",stress=.2,budget=4,runs=10,seed=seed,numerical_profile=numerical_profile)
     fixtures={name:assess(plan,template(plan,name)) for name in ("harm","small","no_benefit","safe")}
     counts=blockers(plan)
     actions=[]
@@ -53,6 +54,8 @@ def build_story(customers=1000,seed=42):
                           "The roster search evaluates a bounded neighbourhood, not a global optimum. A selected roster would require a fresh recorded plan.",
                           "Existing enterprise analytics, process intelligence and workforce tools may support equivalent work. Comparative usefulness has not been measured.",
                           "No investment approval, compliance assessment or deployment authorisation."]}
+    if numerical_profile!=LEGACY:
+        story["numerical_profile"]=numerical_profile
     story["story_id"]=fingerprint(story)
     return story
 
@@ -63,6 +66,8 @@ def check_story(story):
     r=story["roster_search"]
     if r["dataset_id"]!=p["dataset_id"] or r["inputs"]!=p["inputs"] or r["strategy"]!=p["strategy"] or r["stress"]!=p["stress"] or fingerprint({k:v for k,v in r.items() if k!="search_id"})!=r["search_id"]:
         raise ValueError("Search evidence mismatch")
+    profile=story.get("numerical_profile",LEGACY)
+    if p.get("numerical_profile",LEGACY)!=profile or r.get("numerical_profile",LEGACY)!=profile:raise ValueError("Story numerical profile mismatch")
     for f in story["benchmark_fixtures"].values():
         if f["plan_id"]!=p["plan_id"] or f["dataset_id"]!=p["dataset_id"] or f["investment_evidence_id"]!=p["evidence_id"] or fingerprint({k:v for k,v in f.items() if k!="evidence_id"})!=f["evidence_id"]:
             raise ValueError("Pilot fixture evidence mismatch")

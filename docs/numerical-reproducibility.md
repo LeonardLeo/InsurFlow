@@ -1,0 +1,7 @@
+# Versioned numerical reproducibility
+
+Round 37's Linux and Windows executive reports differed only in three linked fingerprints, traced to one roster-search candidate. Its complete internal report was not retained in the earlier archive, so the precise numerical cause was not established at that stage. The new comparison workflow retains that complete candidate under both numerical profiles.
+
+The legacy profile uses the original platform libm exponential draws and remains the default for interactive investigation building and replay of historical V1 plans. The portable decimal-log-v1 profile replaces the logarithm with Decimal.ln in a fixed 64-digit half-even context before conversion to binary64 and the original rate division. Uniform streams, routing, arrival ordering and costs are otherwise unchanged. Portable investigation V2 and roster search V2 identify the profile in their fingerprinted content. The executive story and new roster search default to the portable profile. Old stored evidence is neither rounded for comparison nor rewritten.
+
+Cross-platform CI generates complete candidate reports and stories on Windows and Linux with Python 3.10 and 3.12, comparing exact canonical JSON bytes within each interpreter version. The legacy differences are diagnostic, not suppressed in the portable check. This is a fixed-case test, not a proof for every input, operating system or Python version. Alternative lognormal sensitivity still uses platform-dependent functions; no general exact portable sensitivity claim is made.

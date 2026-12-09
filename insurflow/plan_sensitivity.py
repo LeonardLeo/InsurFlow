@@ -5,16 +5,17 @@ from .connected_workforce import experiment
 from .investigation import check_integrity
 from .routing_sensitivity import dispatch
 from .workforce import generate,simulate
+from .numerics import LEGACY,arrival_engine
 from .audit import dataset_identity
 from .evidence import fingerprint
 
-def lognormal_arrivals(demand,seed):
+def lognormal_arrivals(demand,seed,*,base_engine=generate):
     """Transform original exponential durations using common uniforms.
     Arrival timestamps, product, contact identity and patience stay identical.
     """
     normal=NormalDist()
     result=[]
-    for at,identifier,skill,duration,patience in generate(demand,seed):
+    for at,identifier,skill,duration,patience in base_engine(demand,seed):
         mean=demand[skill+"_handle"]
         u=min(1-1e-15,max(1e-15,-expm1(-duration/mean)))
         result.append((at,identifier,skill,mean*exp(normal.inv_cdf(u)-.5),patience))
@@ -30,6 +31,9 @@ def assess_sensitivity(book,records,plan,scenario="base"):
         raise ValueError("Sensitivity limited to 800 daily contacts and 20 runs per variant")
     keys=("demand","baseline","proposal","reason","intervention","servicing_share","annual_shifts","gates","runs","seed")
     inputs={k:reference[k] for k in keys}
+    profile=reference.get("numerical_profile",LEGACY)
+    if profile!=LEGACY:inputs["numerical_profile"]=profile
+    base_engine=arrival_engine(profile)
     if reference["report_id"]!=fingerprint({k:v for k,v in reference.items() if k!="report_id"}):
         raise ValueError("Invalid original scenario fingerprint")
     replay=experiment(book,records,**inputs)
@@ -37,7 +41,7 @@ def assess_sensitivity(book,records,plan,scenario="base"):
     strategy=plan["strategy"]
     original=next(o for o in reference["options"] if o["option"]==strategy)
     variants=[]
-    for distribution,arrivals in (("exponential",generate),("lognormal",lognormal_arrivals)):
+    for distribution,arrivals in (("exponential",base_engine),("lognormal",lambda d,s:lognormal_arrivals(d,s,base_engine=base_engine))):
         for routing,engine in (("reservation",simulate),("fcfs",dispatch),("home_priority",lambda e,r,d:dispatch(e,r,d,"home_priority"))):
             report=reference if distribution=="exponential" and routing=="reservation" else experiment(book,records,**inputs,_arrivals=arrivals,_queue_engine=engine)
             selected=next(o for o in report["options"] if o["option"]==strategy)

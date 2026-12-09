@@ -6,12 +6,15 @@ from .linked import validate_linked
 from .diagnosis import REASONS
 from .model import Event
 from .scenario import Intervention,prepare,trial
+from .numerics import LEGACY,PORTABLE,arrival_engine
 from .workforce import SKILLS,demand_from,teams,generate,simulate,summary
 from .audit import dataset_identity
 from .evidence import fingerprint
 
 def experiment(book,records,demand,baseline,proposal,reason,intervention,servicing_share,
-               annual_shifts,gates,runs=20,seed=42,*,_arrivals=generate,_queue_engine=simulate):
+               annual_shifts,gates,runs=20,seed=42,*,numerical_profile=LEGACY,_arrivals=None,_queue_engine=simulate):
+    engine=arrival_engine(numerical_profile)
+    _arrivals=engine if _arrivals is None else _arrivals
     records=list(records)
     cases=validate_linked(book,records)
     d=demand_from(demand)
@@ -118,6 +121,7 @@ def experiment(book,records,demand,baseline,proposal,reason,intervention,servici
                            "Review work is costed separately using the workforce hourly cost; capacity value is not added to expenditure savings.",
                            "Annual expenditure extrapolates representative days. No real staffing, pricing or deployment recommendation.",
                            "This is a four-arm comparison, not a global roster optimiser. Conditional percentiles are not real-world confidence intervals."]}
+    if numerical_profile!=LEGACY:report["numerical_profile"]=numerical_profile
     report["report_id"]=fingerprint(report)
     return report
 
