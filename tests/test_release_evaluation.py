@@ -50,3 +50,25 @@ class ReleaseEvaluationTests(unittest.TestCase):
                     self.assertEqual(config["case_ids"][k],json.loads(public.read(f"case-{k}.json"))["case_id"])
                     self.assertEqual(config["case_ids"][k],json.loads(private.read(f"reference-{k}.json"))["case_id"])
             with self.assertRaises(ValueError):build(p)
+
+    def test_handoff_verifier_detects_cross_file_mismatch(self):
+        from insurflow.evaluation_handoff import build,verify_handoff
+        from zipfile import ZipFile
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            p=Path(directory);build(p)
+            self.assertEqual(verify_handoff(p)["observations"],0)
+            target=p/"assessor-kit.zip"
+            with ZipFile(target) as z:original={n:z.read(n) for n in z.namelist()}
+            for name,value in (("observations.json",b'[{"fabricated":true}]'),
+                               ("reference-A.json",b'{}')):
+                with ZipFile(target,"w") as z:
+                    for n,v in original.items():z.writestr(n,value if n==name else v)
+                with self.assertRaises(ValueError):verify_handoff(p)
+            with ZipFile(target,"w") as z:
+                for n,v in original.items():z.writestr(n,v)
+            target=p/"participant-kit.zip"
+            with ZipFile(target) as z:original={n:z.read(n) for n in z.namelist()}
+            with ZipFile(target,"w") as z:
+                for n,v in original.items():z.writestr(n,b"altered CSV" if n=="scenario-A.csv" else v)
+            with self.assertRaises(ValueError):verify_handoff(p)

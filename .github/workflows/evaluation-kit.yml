@@ -2,6 +2,7 @@ name: Independent evaluation kit
 on:
   push:
     paths:
+      - 'docs/evaluation-readiness.md'
       - 'insurflow/evaluation_kit.py'
       - '.github/workflows/evaluation-kit.yml'
   workflow_dispatch:

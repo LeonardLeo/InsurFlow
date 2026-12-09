@@ -2,6 +2,7 @@ name: Diverse workload and recovery
 on:
   push:
     paths:
+      - 'docs/evaluation-readiness.md'
       - 'insurflow/diverse_workload.py'
       - 'insurflow/computation.py'
       - 'insurflow/workspace.py'

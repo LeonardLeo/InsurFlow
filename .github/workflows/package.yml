@@ -36,6 +36,7 @@ jobs:
           insurflow-installed/bin/python -I installed_decision_smoke.py executive-story.json
           cp installed-source-acceptance.json executive-demo.json executive-story.json executive-story.html evaluation/
           insurflow-installed/bin/python -I -m insurflow.evaluation_handoff evaluation
+          insurflow-installed/bin/python -I -m insurflow.evaluation_handoff evaluation --verify
           insurflow-installed/bin/python -I -m insurflow.release_evaluation evaluation --commit "$GITHUB_SHA" --complete
           insurflow-installed/bin/python -I -m insurflow.release_evaluation evaluation --verify
       - uses: actions/upload-artifact@v4

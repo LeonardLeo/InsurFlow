@@ -2,6 +2,7 @@ name: Cross-platform evidence identity
 on:
   push:
     paths:
+      - 'docs/evaluation-readiness.md'
       - 'insurflow/**'
       - 'tests/*platform_evidence.py'
       - '.github/workflows/platform-evidence.yml'

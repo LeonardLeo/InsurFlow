@@ -2,6 +2,7 @@ name: Authenticated workload evidence
 on:
   push:
     paths:
+      - 'docs/evaluation-readiness.md'
       - 'insurflow/**'
       - '.github/workflows/workload.yml'
   workflow_dispatch:

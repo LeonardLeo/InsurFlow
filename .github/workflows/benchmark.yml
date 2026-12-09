@@ -2,6 +2,7 @@ name: Local performance evidence
 on:
   push:
     paths:
+      - 'docs/evaluation-readiness.md'
       - 'insurflow/**'
       - '.github/workflows/benchmark.yml'
   workflow_dispatch:

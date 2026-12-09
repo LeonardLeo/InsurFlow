@@ -3,6 +3,8 @@
 Generating these files does not freeze an actual cohort or perform an evaluation.
 """
 import argparse
+import csv
+import io
 import json
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
@@ -80,8 +82,56 @@ Do not populate missing observations or report a commercial pass from synthetic 
         write_archive(public,folder/names[0],PARTICIPANT)
         write_archive(private,folder/names[1],ASSESSOR)
 
+def verify_handoff(folder):
+    """Check the audience archives' actual contents, not just outer file digests.
+
+    No modelling or study is performed. Compare both case identities, shared CSV
+    evidence, reference fields and the unpopulated prospective study templates.
+    """
+    folder=Path(folder)
+    def read(z,name):
+        return json.loads(z.read(name).decode("utf-8"))
+    def ensure(ok,detail):
+        if not ok:raise ValueError("Invalid evaluation handoff: "+detail)
+    with ZipFile(folder/"participant-kit.zip") as public,ZipFile(folder/"assessor-kit.zip") as private:
+        for archive,allowed in ((public,PARTICIPANT),(private,ASSESSOR)):
+            infos=archive.infolist()
+            ensure(len(infos)==len(allowed) and {i.filename for i in infos}==allowed,"unexpected or duplicate audience entries")
+            ensure(all(not i.is_dir() and i.file_size<=2_000_000 and (i.external_attr>>16)&0o170000 in (0,0o100000) for i in infos),"unsafe archive member")
+            ensure(sum(i.file_size for i in infos)<=8_000_000,"archive size budget exceeded")
+            ensure(archive.testzip() is None,"invalid ZIP checksum")
+        ids={}
+        for letter in ("A","B"):
+            case=read(public,f"case-{letter}.json")
+            reference=read(private,f"reference-{letter}.json")
+            identity=case.get("case_id")
+            ensure(identity==fingerprint({k:v for k,v in case.items() if k!="case_id"}),"case fingerprint mismatch")
+            ensure(reference.get("case_id")==identity,"reference identity mismatch")
+            for key in ("dataset_id","plan_id","workload","pilot_fixtures"):
+                ensure(reference.get(key)==case.get(key),"reference differs: "+key)
+            scenarios=case["scenarios"]
+            ensure(len(scenarios)==16 and len({(r["scenario"],r["strategy"]) for r in scenarios})==16,"incomplete scenario matrix")
+            base=[r for r in scenarios if r["scenario"]=="base"]
+            selected=[r for r in scenarios if r["strategy"]==case["strategy"]]
+            ensure(len(base)==len(selected)==4,"missing base or selected alternatives")
+            ensure(reference["base_rows"]==base and reference["selected_rows"]==selected,"reference scenarios differ")
+            ensure(reference["checks_unmet"]==sum(r["checks_total"]-r["checks_met"] for r in selected),"reference gate count differs")
+            stream=io.StringIO(newline="")
+            writer=csv.DictWriter(stream,fieldnames=list(scenarios[0]));writer.writeheader();writer.writerows(scenarios)
+            ensure(public.read(f"scenario-{letter}.csv")==stream.getvalue().encode("utf-8"),"CSV differs from common case evidence")
+            ids[letter]=identity
+        ensure(ids["A"]!=ids["B"],"case identities must differ")
+        config=read(private,"protocol-configuration.json")
+        ensure(config=={"participants":[],"case_ids":ids,"time_budget_seconds":None,"orientation":"","assistance":""},"prospective configuration must remain unfilled")
+        ensure(read(private,"observations.json")==[] and read(private,"attempts.json")==[],"candidate must contain no observations")
+    return {"case_ids":ids,"status":"handoff_verified","observations":0,
+            "limitations":["Archive separation is not access control.","Empirical case equivalence and human evaluation are not established."]}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder",type=Path)
-    a=p.parse_args();build(a.folder)
+    p.add_argument("--verify",action="store_true")
+    a=p.parse_args()
+    if not a.verify:build(a.folder)
+    print(json.dumps(verify_handoff(a.folder),indent=2))
 if __name__=="__main__":main()
