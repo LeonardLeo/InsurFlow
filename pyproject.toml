@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "insurflow"
+version = "0.3.0.dev0"
+description = "Independent synthetic insurance operations research"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+insurflow-workspace = "insurflow.workspace:main"
+insurflow-demo = "insurflow.demo:main"
+
+[tool.setuptools]
+packages = ["insurflow"]
+
+[tool.setuptools.package-data]
+insurflow = ["web/*.html", "web/*.css", "web/*.js"]
