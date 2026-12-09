@@ -163,3 +163,7 @@ Authenticated reviewer accounts can assess recorded guided investigations. The r
 ### Model reference and authenticated workload checks
 
 The workforce scheduler is cross-checked against a separately written integer-minute oracle. See [model validation](docs/model-validation.md) for the routing policy and limits. Run `python -m insurflow.workload_benchmark --output authenticated-workload.json` to measure a bounded mixed workload of authenticated planning previews and sealed record writes. The benchmark verifies identical outputs, duplicate prevention and the final audit chain; it does not establish production scalability.
+
+### Bounded calculation reuse
+
+Guided planning and roster search reuse deterministic calculations within one fixed synthetic workspace. Identical concurrent requests share one computation; distinct work is bounded, and recording continues to require a valid session and audit transaction. Compare uncached and cached execution with `python -m insurflow.workload_benchmark --compare --output authenticated-workload.json`. See [calculation cache boundaries](docs/calculation-cache.md).

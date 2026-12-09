@@ -13,3 +13,6 @@ class WorkloadBenchmarkTests(unittest.TestCase):
         self.assertEqual(r["unique_investigations"],1)
         self.assertEqual(r["unique_incidents"],4)
         self.assertEqual(r["verified_chain_entries"],5)
+        self.assertEqual(r["warm_cache_stats"]["computations"],1)
+        self.assertEqual(r["cache_stats"]["computations"],2)
+        self.assertEqual(r["cold_burst"]["requests"],2)

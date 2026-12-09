@@ -283,3 +283,38 @@ class SecureWorkspaceTests(unittest.TestCase):
         self.request("/api/investigation-review",review,role="reviewer",expected=422)
         r,_=self.request("/api/investigation-review",{**review,"verdict":"needs_work"},role="reviewer",expected=201)
         self.assertEqual(r["status"],"needs_work")
+    def test_cached_plan_still_requires_role_and_fingerprint(self):
+        from insurflow.connected_workforce import example_inputs
+        x=example_inputs();x["demand"]["contacts"]=39
+        req={"inputs":x,"strategy":"combined","stress":.2}
+        plan,_=self.request("/api/investigation-plan",req,role="analyst")
+        self.request("/api/investigation-plan",req,role="viewer",expected=403)
+        self.request("/api/investigation-plan",req,expected=401)
+        self.request("/api/investigation-plan",{**req,"evidence_id":plan["evidence_id"]},role="reviewer",expected=403)
+        self.request("/api/investigation-plan",{**req,"evidence_id":"0"*64},role="analyst",expected=422)
+        same,_=self.request("/api/investigation-plan",req,role="reviewer")
+        self.assertEqual(same,plan)
+
+    def test_logout_during_inflight_calculation_blocks_record(self):
+        from unittest.mock import patch
+        from insurflow.connected_workforce import example_inputs
+        from insurflow.investigation import build
+        x=example_inputs();x["demand"]["contacts"]=37
+        req={"inputs":x,"strategy":"combined","stress":.2}
+        entered=threading.Event();release=threading.Event()
+        token=self.access.login("analyst",PASSWORD)
+        before,_=self.request("/api/audit-integrity",role="viewer")
+        def blocked(*args,**kw):
+            entered.set()
+            if not release.wait(5):raise RuntimeError("test deadline")
+            return build(*args,**kw)
+        with patch("insurflow.workspace.build_investigation",side_effect=blocked):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pending=pool.submit(self.request,"/api/investigation-plan",{**req,"evidence_id":"0"*64},token=token,expected=401)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    self.request("/api/logout",{},token=token)
+                finally:release.set()
+                pending.result(30)
+        after,_=self.request("/api/audit-integrity",role="viewer")
+        self.assertEqual(before["entries"],after["entries"])

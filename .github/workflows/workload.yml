@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m insurflow.workload_benchmark --customers 1000 --contacts 480 --workers 4 --output authenticated-workload.json
+      - run: python -m insurflow.workload_benchmark --customers 1000 --contacts 480 --workers 4 --compare --output authenticated-workload.json
       - uses: actions/upload-artifact@v4
         with:
           name: authenticated-workload
