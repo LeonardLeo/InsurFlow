@@ -1,7 +1,8 @@
 """Independent rules-engine browser audit, not a WCAG conformance certificate.
 
 Run with the pinned axe-core script supplied by the CI workflow. Preserve all
-violations, including those outside the initial hard gate. No real records.
+violations and require zero detected failures across the selected rule tags.
+Incomplete checks remain for manual review. No real records.
 """
 import argparse
 import json
@@ -11,10 +12,17 @@ from playwright.sync_api import sync_playwright,expect
 from insurflow.workspace import make_server
 from insurflow.security import Access,new_user
 
-GATE={"button-name","link-name","label","select-name","document-title","html-has-lang",
-      "aria-valid-attr-value","aria-required-attr","aria-required-children","aria-required-parent",
-      "duplicate-id-aria","landmark-one-main"}
-VIEWS=("overview","diagnosis","linked","decisions","staffing","joint","ledger","verification","integration","investigation")
+GATE="all detected violations in selected tags"
+TASKS={"overview":("summary","book","register"),"diagnosis":("summary","journeys"),
+       "linked":("summary","monitor","policy"),"decisions":("summary","evidence"),
+       "staffing":("summary","roster"),"joint":("summary","connected","stress","evidence"),
+       "ledger":("summary","contracts","rebilling","temporal","records"),
+       "verification":("summary","supplied"),"integration":("summary","faults","integrity"),
+       "investigation":()}
+VIEWS=tuple(TASKS)
+REQUIRED_STATES={view+"/group:"+group for view,groups in TASKS.items() for group in groups}
+REQUIRED_STATES.update(("investigation","guided/design","guided/expanded-assumptions","guided/challenge",
+                       "guided/verify","mobile/overview","mobile/recorded-register","mobile/sign-in","mobile/viewer-records"))
 TAGS=["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa","best-practice"]
 
 def audit(page,name,results):
@@ -28,7 +36,7 @@ def audit(page,name,results):
     }""",TAGS)
     result["state"]=name
     result["viewport"]=page.viewport_size
-    result["gated_violations"]=[v["id"] for v in result["violations"] if v["id"] in GATE]
+    result["gated_violations"]=[v["id"] for v in result["violations"]]
     results.append(result)
     print(name,"violations:",[v["id"] for v in result["violations"]],"gated:",result["gated_violations"],flush=True)
 
@@ -53,6 +61,9 @@ def main():
                         page.locator(f'nav button[data-view="{view}"]').click();loaded(page)
                         picker=page.locator("#workspace-focus")
                         groups=picker.locator("option").evaluate_all("els=>els.map(e=>e.value).filter(v=>v.startsWith('group:'))") if picker.count() else []
+                        expected={"group:"+name for name in TASKS[view]}
+                        if set(groups)!=expected or len(groups)!=len(expected):
+                            raise AssertionError(f"{view}: task coverage changed: {groups}")
                         if groups:
                             for group in groups:
                                 picker.select_option(group)
@@ -97,11 +108,14 @@ def main():
             browser.close()
     finally:
         args.output.parent.mkdir(parents=True,exist_ok=True)
-        args.output.write_text(json.dumps({"schema":"insurflow-accessibility-audit-v1","gate":sorted(GATE),
+        args.output.write_text(json.dumps({"schema":"insurflow-accessibility-audit-v2","gate":GATE,"tags":TAGS,
+            "required_states":sorted(REQUIRED_STATES),
             "states":results,"state_count":len(results),
             "limitations":["Automated checks do not establish WCAG conformance.",
-                           "All non-gated findings remain open for review; screen-reader and human task evaluation remain outstanding."]},indent=2)+"\n",encoding="utf-8")
+                           "Incomplete checks, screen-reader and human task evaluation remain outstanding."]},indent=2)+"\n",encoding="utf-8")
     failed=[(r["state"],r["gated_violations"]) for r in results if r["gated_violations"]]
-    if failed:raise SystemExit("Accessibility name/semantic gate failed: "+str(failed))
-    if len(results)<20:raise SystemExit("Incomplete accessibility audit")
+    actual=[r["state"] for r in results]
+    if len(actual)!=len(REQUIRED_STATES) or set(actual)!=REQUIRED_STATES:
+        raise SystemExit("Incomplete or duplicated accessibility audit coverage")
+    if failed:raise SystemExit("Accessibility gate failed: "+str(failed))
 if __name__=="__main__":main()

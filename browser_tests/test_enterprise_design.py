@@ -52,6 +52,11 @@ def test_enterprise_operating_review_and_planning():
                     expect(page.locator(".executive-trends .visual")).to_have_count(2)
                     for selector in (".route-kind",".metric-denominator",".route-action",".finding h3",".findings .text-action"):
                         assert contrast(page.locator(selector).first)>=4.5,selector
+                    if width==1440:
+                        expect(page.locator("nav .nav-boundary")).to_be_visible()
+                        assert contrast(page.locator(".nav-foot-label"))>=4.5
+                        expect(page.locator("nav aside")).to_have_count(0)
+                    if width<=720:expect(page.locator("nav .nav-boundary")).not_to_be_visible()
                     fit(page)
                     priority=page.locator(".executive-review>.priority-panel")
                     finding=page.locator(".executive-review>.findings")
