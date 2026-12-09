@@ -43,3 +43,7 @@
 .enterprise .roster-settings summary{color:var(--plum)}
 @media(max-width:1050px){.enterprise .design-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.enterprise .design-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.enterprise .design-summary>div{padding:9px}.enterprise .design-summary strong{font-size:13px}.enterprise .design-fieldset{padding:9px}.enterprise .header-context #session-context{flex-wrap:wrap;justify-content:flex-end;min-width:0}.enterprise .session-label{overflow-wrap:anywhere}}
+
+/* Keep the skip link within viewport when focused; preserve actual keyboard focus. */
+.enterprise #main:focus-visible{outline:2px solid var(--copper);outline-offset:-2px}
+@media(max-width:720px){.enterprise-login .login-brand,.enterprise-login .login-card{padding:20px}.enterprise-login .login-brand h1{font-size:30px}.enterprise-login .login-card input{min-width:0}}
