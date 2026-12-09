@@ -21,3 +21,25 @@
 @media(max-width:1050px){.enterprise .layout{grid-template-columns:190px minmax(0,1fr)}.enterprise .operating-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.enterprise .executive-review{grid-template-columns:minmax(0,1fr)}.enterprise .executive-review>.priority-panel,.enterprise .executive-trends{grid-column:1;grid-row:auto}}
 @media(max-width:720px){.enterprise header{height:auto;min-height:63px;padding:9px 12px;gap:8px}.enterprise .brand{font-size:22px;gap:7px}.enterprise .brand-mark{width:34px;height:34px;flex-basis:34px}.enterprise .brand-mark svg{width:27px;height:27px}.enterprise .brand-word small{font-size:7px;letter-spacing:.9px}.enterprise .header-context{gap:5px}.enterprise .session-label{font-size:10px}.enterprise .layout{display:block}.enterprise .layout>nav{background:#efeae5;min-height:0;max-height:none;padding:10px 12px;border-right:0;border-bottom:1px solid var(--line)}.enterprise .layout>nav button{display:none}.enterprise .mobile-workspace-label{color:var(--plum);font-weight:750}.enterprise #mobile-workspace{border-color:#b9a9aa;color:var(--plum);background:var(--white)}.enterprise .layout>main{padding:16px 12px}.enterprise #main>h1{font-size:32px;letter-spacing:-1px}.enterprise #description{font-size:13px;margin-bottom:12px}.enterprise #workspace-route{display:block;padding:10px 12px}.enterprise .route-action{max-width:100%;margin-top:8px;width:100%}.enterprise .workspace-task-title{font-size:19px}.enterprise .metrics,.enterprise .operating-metrics{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.enterprise .metric{padding:11px}.enterprise .metric strong{font-size:clamp(15px,4.5vw,21px);letter-spacing:-.4px}.enterprise .metric-denominator{font-size:10px}.enterprise .finding-grid,.enterprise .pathway-grid{grid-template-columns:minmax(0,1fr)}.enterprise .executive-review>.findings{padding:16px}.enterprise .findings h2{font-size:22px}.enterprise .executive-trends>.panel{padding:12px}.enterprise .pathway-step{padding:11px}.enterprise .panel h2{font-size:17px}.enterprise-login .login-layout{border:0}}
 @media(prefers-reduced-motion:reduce){.enterprise *,.enterprise-login *{scroll-behavior:auto!important;transition:none!important}}
+
+/* Guided planning: expose assumptions before a run without losing the full editor. */
+.enterprise .investigation-steps{background:#ede6e2;border-color:var(--line);margin:12px 0 18px}
+.enterprise .investigation-step{color:var(--muted);border-bottom:3px solid transparent}
+.enterprise .investigation-step[data-completed=true]{color:var(--plum);background:#e9dce1}
+.enterprise .investigation-step[data-active=true]{border-bottom-color:var(--copper);color:var(--plum-dark);background:var(--white)}
+.enterprise .investigation-body{background:var(--white)}
+.enterprise .investigation-body>h2{color:var(--plum-dark)}
+.enterprise .design-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:5px;margin:16px 0;overflow:hidden}
+.enterprise .design-summary>div{background:#f4efeb;padding:12px;min-width:0}
+.enterprise .design-summary small{display:block;font-size:11px;color:var(--muted)}
+.enterprise .design-summary strong{display:block;margin-top:4px;color:var(--plum-dark);font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.enterprise .design-groups{display:grid;gap:14px;margin:12px 0}
+.enterprise .design-fieldset{border:1px solid var(--line);border-radius:4px;min-width:0;margin:0;padding:12px}
+.enterprise .design-fieldset legend{font-size:14px;font-weight:700;color:var(--plum);padding:0 6px}
+.enterprise .design-fieldset>.note{margin:0 0 10px}
+.enterprise .design-fieldset .assumption-grid{margin:0}
+.enterprise .design-fieldset label{min-width:0}
+.enterprise .roster-settings{border-color:var(--line)}
+.enterprise .roster-settings summary{color:var(--plum)}
+@media(max-width:1050px){.enterprise .design-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.enterprise .design-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.enterprise .design-summary>div{padding:9px}.enterprise .design-summary strong{font-size:13px}.enterprise .design-fieldset{padding:9px}.enterprise .header-context #session-context{flex-wrap:wrap;justify-content:flex-end;min-width:0}.enterprise .session-label{overflow-wrap:anywhere}}

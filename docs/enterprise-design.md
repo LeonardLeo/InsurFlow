@@ -7,3 +7,5 @@ The operating review puts source-derived denominators beside headline rates, ret
 The presentation layer is separate in enterprise.css and scoped to the application and login pages. No remote fonts, images, trackers or external services. Accessibility additions include a skip link, busy state on report loading, focus outlines, denominator context and reduced-motion preference. Existing browser regression tests are not relaxed.
 
 This is an engineering design direction, not a validated user experience. No real insurer brand, customer data or deployment claim. Independent visual inspection and comparative task testing are still required.
+
+The guided investigation now presents a live summary of the current strategy, contact volume, annual shifts, stress magnitude and initial investment. Model inputs are grouped into labelled fieldsets for strategy, demand, technology, decision safeguards and servicing transfers, followed by roster editors. Invalid hidden inputs reopen the assumption editor. The progress display exposes the current stage semantically without introducing clickable steps that could bypass evidence requirements.

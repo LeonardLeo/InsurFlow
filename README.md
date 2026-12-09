@@ -206,3 +206,7 @@ In **Policy and billing → As-of billing replay**, compare explicit fictional e
 ### Experimental isolated calculations
 
 Run `python -m insurflow.workspace --demo --isolated-calculations --calculation-workers 2 --calculation-deadline 90` to execute six selected expensive model operations in bounded child processes. The existing in-process mode remains the default while acceptance is assessed. See [calculation isolation](docs/calculation-isolation.md) for scope, limits and recovery behaviour.
+
+### Enterprise decision desk
+
+The [enterprise workspace](docs/enterprise-design.md) distinguishes recorded synthetic observations, modelling scenarios, financial projections and governance evidence. The operating review includes explicit rate denominators and routes into the existing guided investigation. The planning form groups assumptions and keeps a live summary visible before a calculation is requested.

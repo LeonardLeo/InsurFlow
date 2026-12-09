@@ -8,7 +8,7 @@ function investigationWorkbench(d){
  const action=(title,fn,secondary=false)=>{const b=node("button",title,secondary?"secondary-action":"action");b.type="button";b.addEventListener("click",fn);return b;};
  const error=(status,e)=>{status.textContent=e.message;status.dataset.state="error";};
  function render(n){
-  stage=n;root.dataset.stage=String(n);steps.hidden=!authoring;steps.replaceChildren();names.forEach((name,i)=>{const s=node("div",null,"investigation-step");s.dataset.active=String(i===n);s.append(node("span",String(i+1).padStart(2,"0")),node("strong",name));steps.append(s);});
+  stage=n;root.dataset.stage=String(n);steps.hidden=!authoring;steps.replaceChildren();steps.setAttribute("role","list");steps.setAttribute("aria-label","Investigation stages");names.forEach((name,i)=>{const s=node("div",null,"investigation-step");s.setAttribute("role","listitem");s.dataset.active=String(i===n);s.dataset.completed=String(i<n);if(i===n)s.setAttribute("aria-current","step");s.append(node("span",String(i+1).padStart(2,"0")),node("strong",name));steps.append(s);});
   if(n===0)discover();if(n===1)design();if(n===2)challenge();if(n===3)verify();applyRole();if(root.isConnected){window.scrollTo(0,0);body.querySelector("h2").tabIndex=-1;body.querySelector("h2").focus({preventScroll:true});}
  }
  function discover(){
@@ -39,18 +39,22 @@ function investigationWorkbench(d){
  }
  function design(){
   heading("Design a response",label(selected.reason)+" / "+num(selected.contact_minutes/60)+" recorded fallback hours. Compare technology and workforce changes under four operating conditions.");
-  const form=node("form"),grid=node("div",null,"assumption-grid"),controls={};
-  const [sl,strategy]=fieldSelect("investigation-strategy","Selected strategy",[["combined","Technology and roster"],["digital_only","Technology only"],["roster_only","Roster only"]]);strategy.value=chosenStrategy;grid.append(sl);
-  function field(group,k,title,min,max,step){const [l,i]=fieldNumber(title,inputs[group][k],min,max,step);grid.append(l);controls[group+"."+k]=i;}
+  const form=node("form"),controls={},groups={};
+  const grouped=node("div",null,"design-groups");
+  for(const [key,title,description] of [["strategy","Strategy and stress","Select the alternative and severity of the adverse scenarios."],["demand","Demand and contact mix","Define the representative contact-centre shift."],["intervention","Technology and costs","Set assumed reach, success, additional review and investment."],["gates","Decision safeguards","Define minimum service, affordability and customer-outcome requirements."],["servicing_share","Transfer assumptions","Declare how much of each product queue is represented by servicing demand."]]){
+   const section=node("fieldset",null,"design-fieldset"),grid=node("div",null,"assumption-grid");section.append(node("legend",title),node("p",description,"note"),grid);groups[key]=grid;grouped.append(section);
+  }
+  const [sl,strategy]=fieldSelect("investigation-strategy","Selected strategy",[["combined","Technology and roster"],["digital_only","Technology only"],["roster_only","Roster only"]]);strategy.value=chosenStrategy;groups.strategy.append(sl);
+  function field(group,k,title,min,max,step){const [l,i]=fieldNumber(title,inputs[group][k],min,max,step);groups[group].append(l);controls[group+"."+k]=i;}
   for(const [k,t,min,max,step] of [["contacts","Daily contacts",0,1000,1],["home_share","Home contact share",0,1,.01],["home_handle","Home handling minutes",.1,80,.1],["motor_handle","Motor handling minutes",.1,80,.1],["patience","Mean patience minutes",.1,120,.1],["target","Answer target minutes",0,120,.1],["hourly_cost","Hourly cost (£)",0,500,.1]])field("demand",k,t,min,max,step);
   for(const [k,t,min,max,step] of [["reach","General reach",0,1,.01],["support_reach","Support cohort reach",0,1,.01],["success","Digital success",0,1,.01],["extra_failure_risk","Additional resolution risk",0,1,.001],["review_minutes","Review minutes",0,120,.1],["investment","Investment (£)",0,6000000,1],["monthly_cost","Monthly technology cost (£)",0,600000,1]])field("intervention",k,t,min,max,step);
   for(const [k,t,min,max,step] of [["min_service","Minimum service level",0,1,.01],["max_abandonment","Maximum abandonment",0,1,.01],["max_annual_cost_change","Maximum annual cost change (£)",-100000000,100000000,1],["max_missed_break_minutes","Maximum missed break minutes",0,4800,1],["max_resolution_loss_pp","Maximum resolution loss (pp)",0,100,.1]])field("gates",k,t,min,max,step);
   for(const k of ["home","motor"])field("servicing_share",k,label(k)+" servicing share",0,1,.01);
-  const [annualLabel,annual]=fieldNumber("Annual representative shifts",inputs.annual_shifts,1,366,1);grid.append(annualLabel);
-  const [profileLabel,profile]=fieldSelect("investigation-profile","Demand profile",["uniform","morning_peak","split_peak"].map(k=>[k,label(k)]));profile.value=inputs.demand.profile;grid.append(profileLabel);
-  const [stressLabel,stress]=fieldNumber("Adverse scenario magnitude (0–0.5)",stressValue,0,.5,.01);grid.append(stressLabel);
+  const [annualLabel,annual]=fieldNumber("Annual representative shifts",inputs.annual_shifts,1,366,1);groups.demand.append(annualLabel);
+  const [profileLabel,profile]=fieldSelect("investigation-profile","Demand profile",["uniform","morning_peak","split_peak"].map(k=>[k,label(k)]));profile.value=inputs.demand.profile;groups.demand.append(profileLabel);
+  const [stressLabel,stress]=fieldNumber("Adverse scenario magnitude (0–0.5)",stressValue,0,.5,.01);groups.strategy.append(stressLabel);
   const a=rosterEditor("Investigation baseline",inputs.baseline),b=rosterEditor("Investigation proposal",inputs.proposal),pair=node("div",null,"roster-editors");pair.append(a.element,b.element);
-  const settings=node("details",null,"roster-settings");settings.append(node("summary","Edit model assumptions and teams"),grid,pair);
+  const settings=node("details",null,"roster-settings");settings.append(node("summary","Edit model assumptions and teams"),grouped,node("h3","Baseline and proposed rosters","guided-section-title"),pair);
   const status=node("p",null,"note"),run=node("button","Run planning and stress tests","action");run.type="submit";status.setAttribute("role","status");
   const searchOut=node("div");searchOut.id="guided-search-result";
   function readDesign(){for(const [path,i] of Object.entries(controls)){const [g,k]=path.split(".");inputs[g][k]=Number(i.value);}inputs.baseline=a.read();inputs.proposal=b.read();inputs.annual_shifts=Number(annual.value);inputs.demand.profile=profile.value;chosenStrategy=strategy.value;stressValue=Number(stress.value);return {inputs,strategy:chosenStrategy,stress:stressValue};}
@@ -66,8 +70,12 @@ function investigationWorkbench(d){
       searchOut.append(action("Export roster search",()=>exportFile("roster-search-"+r.search_id.slice(0,12)+".json",r.rawEvidence),true),node("p",r.limitations.join(" "),"note"));searchOut.dataset.state="loaded";status.textContent="Search complete. A new planning investigation is required before recording.";
     }catch(e){error(status,e);searchOut.dataset.state="error";}finally{locked.forEach((v,i)=>v.disabled=states[i]);applyRole();}
   },true);
-  form.append(settings,node("p","Current design: "+num(inputs.demand.contacts)+" contacts/day, "+num(inputs.annual_shifts)+" annual shifts. Open assumptions to inspect or change the rosters and transfer rates.","note"),run,searchButton,status,searchOut);body.append(form,action("Back to priorities",()=>render(0),true));
-  form.addEventListener("input",()=>{searchOut.replaceChildren();delete searchOut.dataset.state;});
+  const summary=node("section",null,"design-summary");summary.setAttribute("aria-label","Current design assumptions");
+  function summarize(){summary.replaceChildren();for(const [title,value] of [["Strategy",strategy.selectedOptions[0]?.textContent||"Choose strategy"],["Daily contacts",controls["demand.contacts"].value||"Not set"],["Annual shifts",annual.value||"Not set"],["Adverse magnitude",stress.value===""?"Not set":pct(Number(stress.value))],["Initial investment",controls["intervention.investment"].value===""?"Not set":moneyExact(Number(controls["intervention.investment"].value))]]){const cell=node("div");cell.append(node("small",title),node("strong",value));summary.append(cell);}}
+  summarize();form.append(summary,settings,run,searchButton,status,searchOut);body.append(form,action("Back to priorities",()=>render(0),true));
+  form.addEventListener("invalid",()=>{settings.open=true;},true);
+  form.addEventListener("input",()=>{summarize();searchOut.replaceChildren();delete searchOut.dataset.state;});
+  form.addEventListener("change",summarize);
   form.addEventListener("submit",async e=>{e.preventDefault();const data=readDesign();
    const controlsToLock=[...form.querySelectorAll("input,select,button")],states=controlsToLock.map(v=>v.disabled);controlsToLock.forEach(v=>v.disabled=true);status.textContent="Evaluating baseline and adverse scenarios…";
    try{plan=await evidenceRequest("/api/investigation-plan",{...data,numerical_profile:"decimal-log-v1"});recordId=null;pilot=null;render(2);}catch(e){error(status,e);}finally{controlsToLock.forEach((v,i)=>v.disabled=states[i]);applyRole();}
