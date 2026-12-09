@@ -24,7 +24,7 @@ def test_task_navigation():
                         expect(focus).to_have_value("group:summary")
                         assert page.locator("#content > [hidden]").count()>0
                         assert page.locator("#content > :not([hidden])").count()>0
-                        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.evaluate("""() => ({viewport:innerWidth, document:document.documentElement.scrollWidth, workspace:document.body.dataset.workspace, focus:document.querySelector('#workspace-outline')?.dataset.focus, offenders:[...document.querySelectorAll('main *')].filter(e=>e.getClientRects().length && e.getBoundingClientRect().right>innerWidth+1 && !e.closest('.tablewrap')).slice(0,12).map(e=>({tag:e.tagName,id:e.id,cls:String(e.className),right:Math.round(e.getBoundingClientRect().right)}))})""")
                         page.screenshot(path=str(out/f"{name}-task-{view}.png"),full_page=True)
                         task_values=focus.locator('optgroup[label="Task sections"] option').evaluate_all("(els)=>els.map(e=>e.value)")
                         for value in task_values:
@@ -32,7 +32,7 @@ def test_task_navigation():
                             else:focus.select_option(value)
                             expect(outline).to_have_attribute("data-focus",value)
                             assert page.locator("#content > :not([hidden])").count()>0
-                            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.evaluate("""() => ({viewport:innerWidth, document:document.documentElement.scrollWidth, workspace:document.body.dataset.workspace, focus:document.querySelector('#workspace-outline')?.dataset.focus, offenders:[...document.querySelectorAll('main *')].filter(e=>e.getClientRects().length && e.getBoundingClientRect().right>innerWidth+1 && !e.closest('.tablewrap')).slice(0,12).map(e=>({tag:e.tagName,id:e.id,cls:String(e.className),right:Math.round(e.getBoundingClientRect().right)}))})""")
                         focus.select_option("all")
                         expect(outline).to_have_attribute("data-focus","all")
                         assert page.locator("#content > [hidden]").count()==0
@@ -45,6 +45,11 @@ def test_task_navigation():
                     expect(page.get_by_role("heading",name="Invoice preview (first 30)")).to_be_visible()
                     page.locator("#workspace-focus").select_option("group:temporal")
                     expect(page.get_by_role("heading",name="As-of policy and billing replay")).to_be_visible()
+                    assert page.locator("#temporal-cutoff").evaluate("(e)=>e.getBoundingClientRect().right <= innerWidth")
+                    if name=="mobile":
+                        page.set_viewport_size({"width":320,"height":844})
+                        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.evaluate("""() => ({viewport:innerWidth, document:document.documentElement.scrollWidth, workspace:document.body.dataset.workspace, focus:document.querySelector('#workspace-outline')?.dataset.focus, offenders:[...document.querySelectorAll('main *')].filter(e=>e.getClientRects().length && e.getBoundingClientRect().right>innerWidth+1 && !e.closest('.tablewrap')).slice(0,12).map(e=>({tag:e.tagName,id:e.id,cls:String(e.className),right:Math.round(e.getBoundingClientRect().right)}))})""")
+                        page.set_viewport_size({"width":width,"height":height})
                     page.get_by_role("button",name="Replay known events").click()
                     result=page.locator("#temporal-billing-result")
                     expect(result).to_have_attribute("data-state","loaded",timeout=10000)
@@ -55,7 +60,7 @@ def test_task_navigation():
                     expect(result).to_have_attribute("data-state","loaded",timeout=10000)
                     expect(result.get_by_text("credit note",exact=True)).to_be_visible()
                     expect(result.get_by_text("£250.00",exact=True).first).to_be_visible()
-                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.evaluate("""() => ({viewport:innerWidth, document:document.documentElement.scrollWidth, workspace:document.body.dataset.workspace, focus:document.querySelector('#workspace-outline')?.dataset.focus, offenders:[...document.querySelectorAll('main *')].filter(e=>e.getClientRects().length && e.getBoundingClientRect().right>innerWidth+1 && !e.closest('.tablewrap')).slice(0,12).map(e=>({tag:e.tagName,id:e.id,cls:String(e.className),right:Math.round(e.getBoundingClientRect().right)}))})""")
                     page.screenshot(path=str(out/f"{name}-temporal-billing.png"),full_page=True)
                     if name=="mobile":page.locator("#mobile-workspace").select_option("overview")
                     else:page.locator('nav button[data-view="overview"]').click()
