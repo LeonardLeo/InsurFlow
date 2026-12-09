@@ -85,6 +85,8 @@ def test_authenticated_workflow():
                 assert page.request.post(base+"/api/incident",data={"fault":"healthy"},headers={"Origin":base}).status==403
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.screenshot(path=str(out/"secure-viewer-mobile.png"),full_page=True)
+                page.locator('button[data-view="staffing"]').click()
+                expect(page.get_by_role("button",name="Compare intraday rosters")).to_be_disabled()
                 assert not errors, errors
                 browser.close()
         finally:
