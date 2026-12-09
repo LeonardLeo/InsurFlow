@@ -48,7 +48,13 @@ jobs:
           insurflow-installed/bin/python -I -m insurflow.evaluation_handoff evaluation --verify
           insurflow-installed/bin/python -I -m insurflow.release_evaluation evaluation --commit "$GITHUB_SHA" --complete
           insurflow-installed/bin/python -I -m insurflow.release_evaluation evaluation --verify
-          insurflow-installed/bin/python -I -m insurflow.evaluation_preflight evaluation
+          insurflow-installed/bin/python -I -m insurflow.evaluation_preflight evaluation > evaluation-preflight.json
+          cat evaluation-preflight.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assessor-preflight-${{ matrix.python }}
+          path: ${{ runner.temp }}/evaluation-preflight.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: evaluation-candidate-${{ matrix.python }}
