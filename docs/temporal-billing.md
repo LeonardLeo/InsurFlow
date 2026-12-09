@@ -1,0 +1,13 @@
+# Knowledge-time policy and billing replay
+
+The original contract and rebilling models use final source term dates. The source schema does not supply recording dates, historical invoice transactions or actual policy values. A separate explicit synthetic journal now exercises the distinction between effective dates (when a change applies) and recording dates (when the model knows it). It must not be represented as reconstruction of the existing source book.
+
+Run `python -m insurflow.temporal_billing --as-of 2024-04-10` before the amendment is known, `--as-of 2024-04-11` immediately after it is known, and `--as-of 2024-06-21` after the late cancellation. Add `--output new-report.json` for a fingerprinted report. All cutoffs are exclusive. The same explicit journal can produce distinct as-of views without leaking later known events.
+
+The fictional policy begins on 1 January 2024, with a 365-day scheduled term and 36,500p annual premium. A premium increase to 73,000p takes effect after 50 covered days but is recorded on 10 April. Cancellation effective after 150 days is recorded on 20 June. Earlier modelled charge dates are preserved; future scheduled charges are recalculated or a signed correction is inserted on the recording date. All changes recorded on the same day are treated as one atomic batch before that day's charges. Conflicting effective fields or changes outside the known cover interval fail closed.
+
+The report separately reconciles full projected obligation, premium earned to cutoff, unearned projection, modelled charges through cutoff, future projected charges, explicit paid receipts, failed attempts, linked refunds and signed modelled charge balance. It never assumes future cash is collected or issues a refund. Refund records must refer to known paid receipts and cannot exceed the referenced receipt cumulatively.
+
+Daily pro-rata nearest-penny arithmetic is illustrative, not a statutory or insurer accounting method. The model does not support reinstatement, transaction reversal, finance, fees, tax, actual invoice or refund execution, intraday event order, or an independently verified history. The report fingerprint and replay verifier prove internal consistency, not authenticity. No real customer or employer data is used.
+
+Acceptance now includes the fixed endpoint under authenticated read-only access, installed-wheel acceptance against direct and registry-backed independent synthetic sources, and exact byte comparison of six replay reports across the Windows/Linux Python matrix. Additional tests cover zero-premium backdating, atomic same-day changes, cumulative partial refunds, and forty seeded independent integer-penny scenarios with varying term lengths and cancellation dates.

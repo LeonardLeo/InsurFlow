@@ -1,0 +1,99 @@
+name: Installed package acceptance
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  wheel:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install build==1.2.2.post1 setuptools==75.8.2 wheel==0.45.1
+      - name: Build with fixed source timestamp and verify same-environment repeat
+        shell: bash
+        run: |
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          export PYTHONHASHSEED=0
+          python -m build --wheel --no-isolation --outdir dist
+          rm -rf build insurflow.egg-info
+          python -m build --wheel --no-isolation --outdir "$RUNNER_TEMP/repeat-wheel"
+          python tests/compare_wheels.py dist "$RUNNER_TEMP/repeat-wheel"
+
+      - name: Install in isolated environment and exercise package
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/insurflow-installed"
+          "$RUNNER_TEMP/insurflow-installed/bin/pip" install --no-deps dist/*.whl
+          cp insurflow/installed_identity.py "$RUNNER_TEMP/installed_identity_check.py"
+          cp tests/installed_smoke.py "$RUNNER_TEMP/installed_smoke.py"
+          cp tests/installed_source_smoke.py "$RUNNER_TEMP/installed_source_smoke.py"
+          cp tests/installed_decision_smoke.py "$RUNNER_TEMP/installed_decision_smoke.py"
+          mkdir -p "$RUNNER_TEMP/evaluation"
+          cp dist/*.whl docs/ceo-evaluation.md docs/cto-evaluation.md docs/release-evaluation.md docs/commercial-validation.md docs/evaluation-protocol-v2.md docs/enterprise-design.md docs/decision-register.md docs/calculation-isolation.md docs/evaluation-readiness.md "$RUNNER_TEMP/evaluation/"
+          cd "$RUNNER_TEMP"
+          insurflow-installed/bin/python -I installed_identity_check.py evaluation/*.whl > installed-identity.json
+          cat installed-identity.json
+          insurflow-installed/bin/python -I installed_smoke.py
+          insurflow-installed/bin/python -I installed_source_smoke.py
+          insurflow-installed/bin/insurflow-demo --output executive-demo.json
+          insurflow-installed/bin/insurflow-demo --story --output executive-story.json --html executive-story.html
+          insurflow-installed/bin/python -I installed_decision_smoke.py executive-story.json
+          cp installed-source-acceptance.json executive-demo.json executive-story.json executive-story.html evaluation/
+          insurflow-installed/bin/python -I -m insurflow.evaluation_handoff evaluation
+          insurflow-installed/bin/python -I -m insurflow.evaluation_handoff evaluation --verify
+          insurflow-installed/bin/python -I -m insurflow.release_evaluation evaluation --commit "$GITHUB_SHA" --complete
+          insurflow-installed/bin/python -I -m insurflow.release_evaluation evaluation --verify
+          wheel_sha="$(sha256sum evaluation/*.whl | cut -d ' ' -f1)"
+          insurflow-installed/bin/python -I -m insurflow.evaluation_preflight evaluation --expected-commit "$GITHUB_SHA" --expected-wheel-sha256 "$wheel_sha" > evaluation-preflight.json
+          cat evaluation-preflight.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assessor-preflight-${{ matrix.python }}
+          path: |
+            ${{ runner.temp }}/evaluation-preflight.json
+            ${{ runner.temp }}/installed-identity.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-candidate-${{ matrix.python }}
+          path: ${{ runner.temp }}/evaluation/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installed-package-${{ matrix.python }}
+          path: |
+            dist/*.whl
+            ${{ runner.temp }}/installed-source-acceptance.json
+            ${{ runner.temp }}/executive-demo.json
+            ${{ runner.temp }}/executive-story.json
+            ${{ runner.temp }}/executive-story.html
+
+  compare-linux-wheels:
+    needs: wheel
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: evaluation-candidate-3.10
+          path: wheel-310
+      - uses: actions/download-artifact@v4
+        with:
+          name: evaluation-candidate-3.12
+          path: wheel-312
+      - run: python tests/compare_wheels.py wheel-310 wheel-312 --output wheel-comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-wheel-comparison
+          path: wheel-comparison.json

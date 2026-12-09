@@ -1,0 +1,15 @@
+# Management decision register
+
+The read-only /api/decision-register?limit=10 endpoint summarises at most ten newest recorded guided investigations for the active dataset. Limit must be 1–10. The exact total count and truncation flag distinguish returned rows from the entire history. No simulations run, no records are written, and no operational recommendation or deployment is authorised.
+
+The store reads the register inside one SQLite transaction under its existing lock. Authenticated mode verifies the keyed chain once before reading; demo mode is explicitly unsealed. Linked evidence is filtered by dataset and parent evidence ID before limits. Linked histories at the existing 100-record boundary and cases beyond a 4 MB per-case or 20 MB aggregate payload budget are marked unavailable rather than summarised from incomplete records. These budgets limit the register payload read, not the existing sealed chain verification's overall resource usage.
+
+Each complete row uses the existing decision bundle algorithm. The register distinguishes action required, further review candidate and evidence unavailable. It exposes planning checks, missing or adverse synthetic pilots, missing or adverse sensitivity evidence, workforce observation requirements, and absent, outdated or adverse reviewer assessments. A candidate is never deployment approval. The register ID binds the point-in-time returned summary; individual bundle IDs bind the existing recorded evidence.
+
+The browser's direct planning handoff passes only a reason and source identity, resolves that reason against the active server-side priorities, and permits authoring only for an analyst or explicit demo. Opening recorded evidence resolves the exact record ID through the existing authenticated route. A changed bundle is disclosed and the current evidence shown. No draft or personal data is persisted by the handoff. No cross-dataset or external link is accepted.
+
+Tests cover the existing positive and adverse review lifecycle, exact bundle identity, role access, malformed queries, truncation, invalid and oversized histories, sealed tamper rejection, and a browser journey from operating review through recording and reopening the same investigation. The independent commercial evaluation remains unperformed.
+
+The printable management brief uses the same derived decision-position function as the register. It foregrounds outstanding evidence, explicit cohort denominators, the base alternatives and the selected strategy's stress results. It retains the complete bundle identity and existing evidence sections without changing any stored bundle or model fingerprint.
+
+The register is fetched on first selection (or all-sections view), not for every ordinary overview visit. Explicit refresh reloads the snapshot. The browser acceptance also records an intervening adverse fictional pilot after loading the register and requires a stale-bundle warning when reopening that investigation. Register summaries do not trust a mismatched stored status or record ID.
