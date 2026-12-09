@@ -26,9 +26,12 @@ jobs:
           cd "$RUNNER_TEMP"
           insurflow-installed/bin/python -I installed_smoke.py
           insurflow-installed/bin/insurflow-demo --output executive-demo.json
+          insurflow-installed/bin/insurflow-demo --story --output executive-story.json --html executive-story.html
       - uses: actions/upload-artifact@v4
         with:
           name: installed-package-${{ matrix.python }}
           path: |
             dist/*.whl
             ${{ runner.temp }}/executive-demo.json
+            ${{ runner.temp }}/executive-story.json
+            ${{ runner.temp }}/executive-story.html

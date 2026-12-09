@@ -34,8 +34,15 @@ def main():
     parser.add_argument("--customers",type=int,default=1000)
     parser.add_argument("--seed",type=int,default=42)
     parser.add_argument("--output",type=Path)
+    parser.add_argument("--story",action="store_true",help="Build the complete stress-tested decision demonstration")
+    parser.add_argument("--html",type=Path,help="Write printable HTML for the decision story")
     a=parser.parse_args()
-    report=build(a.customers,a.seed)
+    if a.html and not a.story:parser.error("--html requires --story")
+    if a.story:
+        from .executive_story import build_story,render_story
+        report=build_story(a.customers,a.seed)
+        if a.html:a.html.write_text(render_story(report),encoding="utf-8")
+    else:report=build(a.customers,a.seed)
     raw=json.dumps(report,indent=2,allow_nan=False)
     if a.output:
         a.output.write_text(raw+"\n",encoding="utf-8")
