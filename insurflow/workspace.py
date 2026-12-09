@@ -26,6 +26,7 @@ from .revisions import Registry
 from .incidents import investigate, FAULTS
 from .staffing import Demand, compare_staffing
 from .workforce import compare as compare_workforce
+from .connected_workforce import experiment as connected_workforce, example_inputs
 from .portfolio import joint_experiment
 from .scenario import Intervention
 from .ledger import report as ledger_report
@@ -109,7 +110,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
         def do_POST(self):
             u=urlsplit(self.path)
             try:
-                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review","/api/workforce"):
+                if u.query or u.path not in ("/api/incident","/api/verification","/api/evidence","/api/investment-evidence","/api/pilot-observations","/api/stress-search","/api/contract-preview","/api/login","/api/logout","/api/review","/api/workforce","/api/connected-workforce"):
                     return self.send_payload(404,b'{"error":"Not found"}',"application/json")
                 # Local, same-origin JSON only; reject browser cross-origin writes.
                 if access and self.headers.get_all("Host") not in ([host] for host in self.allowed_hosts()):
@@ -141,7 +142,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if access:
                         access.logout(self.token())
                     return self.json_response(200,{"status":"signed_out"},(("Set-Cookie","insurflow_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"),))
-                action="review" if u.path=="/api/review" else "model" if u.path in ("/api/stress-search","/api/contract-preview","/api/workforce") or (u.path in ("/api/investment-evidence","/api/pilot-observations") and "evidence_id" not in q) else "record"
+                action="review" if u.path=="/api/review" else "model" if u.path in ("/api/stress-search","/api/contract-preview","/api/workforce","/api/connected-workforce") or (u.path in ("/api/investment-evidence","/api/pilot-observations") and "evidence_id" not in q) else "record"
                 identity=self.authorise(action)
                 if identity is None:
                     return
@@ -164,6 +165,10 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     result["evidence_id"]=fingerprint(result)
                     entry=self.record("review",result,identity)
                     return self.json_response(201,{**result,"audit":entry})
+                if u.path=="/api/connected-workforce":
+                    if set(q)!=set(example_inputs()):
+                        raise ValueError("Invalid connected workforce request")
+                    return self.json_response(200,connected_workforce(book,records,**q,runs=20,seed=seed))
                 if u.path=="/api/workforce":
                     if set(q)!={"demand","baseline","proposal","gates"}:
                         raise ValueError("Invalid workforce request")
@@ -262,7 +267,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     return self.json_response(422,{"error":str(exc)})
             if u.path=="/api/audit-integrity":
                 return self.json_response(200,audit.verify() if access else {"status":"unsealed_demo","limitations":["Demo history is not attributable or sealed."]})
-            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8"),"/contract-search.js":("contract-search.js","text/javascript; charset=utf-8"),"/access.js":("access.js","text/javascript; charset=utf-8"),"/rebilling.js":("rebilling.js","text/javascript; charset=utf-8"),"/workforce.js":("workforce.js","text/javascript; charset=utf-8"),"/login.js":("login.js","text/javascript; charset=utf-8")}
+            assets={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/evidence.js":("evidence.js","text/javascript; charset=utf-8"),"/investment-evidence.js":("investment-evidence.js","text/javascript; charset=utf-8"),"/monitoring.js":("monitoring.js","text/javascript; charset=utf-8"),"/contract-search.js":("contract-search.js","text/javascript; charset=utf-8"),"/access.js":("access.js","text/javascript; charset=utf-8"),"/rebilling.js":("rebilling.js","text/javascript; charset=utf-8"),"/workforce.js":("workforce.js","text/javascript; charset=utf-8"),"/connected-workforce.js":("connected-workforce.js","text/javascript; charset=utf-8"),"/login.js":("login.js","text/javascript; charset=utf-8")}
             if u.path in assets:
                 filename,kind=assets[u.path]
                 self.send_payload(200,(ASSETS/filename).read_bytes(),kind)
@@ -396,6 +401,8 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         intervention=replace(illustrative_options()["digital_repair"],**{k:float(q[k][0]) for k in ("reach","support_reach","success","investment","monthly_cost") if k in q}))
                 except (ValueError,OverflowError) as exc:
                     status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/connected-workforce-template":
+                payload=example_inputs()
             elif u.path=="/api/staffing":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)

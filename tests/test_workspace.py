@@ -345,3 +345,11 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as err:
             self.post("/api/workforce",{**f,"proposal":[]},expected=200)
         self.assertEqual(err.exception.code,422)
+    def test_connected_workforce_api(self):
+        from insurflow.evidence import fingerprint
+        x=self.read("/api/connected-workforce-template")
+        x["demand"]["contacts"]=100
+        r=self.post("/api/connected-workforce",x,expected=200)
+        self.assertEqual(len(r["options"]),4)
+        self.assertEqual(r["dataset_id"],self.read("/api/linked")["dataset_id"])
+        self.assertEqual(r["report_id"],fingerprint({k:v for k,v in r.items() if k!="report_id"}))

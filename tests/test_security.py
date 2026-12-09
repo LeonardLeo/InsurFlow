@@ -233,3 +233,8 @@ class SecureWorkspaceTests(unittest.TestCase):
         for role in ("analyst","reviewer"):
             r,_=self.request("/api/workforce",f,role=role)
             self.assertEqual(r["runs"],20)
+    def test_connected_workforce_permission(self):
+        from insurflow.connected_workforce import example_inputs
+        x=example_inputs()
+        self.request("/api/connected-workforce",x,expected=401)
+        self.request("/api/connected-workforce",x,role="viewer",expected=403)
