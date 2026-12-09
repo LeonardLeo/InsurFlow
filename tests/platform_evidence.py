@@ -8,6 +8,7 @@ from insurflow.investigation import build
 from insurflow.numerics import PORTABLE,LEGACY
 from insurflow.plan_sensitivity import assess_sensitivity
 from insurflow.connected_workforce import example_inputs
+from insurflow.temporal_billing import example as billing_example, replay, verify
 
 def main():
     out=Path("platform-evidence");out.mkdir(exist_ok=True)
@@ -27,5 +28,8 @@ def main():
         plan=build(b,r,inputs,"combined",runs=10,seed=seed,numerical_profile=PORTABLE)
         reports={name:assess_sensitivity(b,r,plan,name) for name in ("base","compound_pressure")}
         (out/f"sensitivity-{seed}.json").write_text(json.dumps({"plan":plan,"reports":reports},sort_keys=True,separators=(",",":")),encoding="utf-8",newline="\n")
+    temporal=[replay(**billing_example(),as_of=d) for d in ("2024-04-10","2024-04-11","2024-06-20","2024-06-21","2024-06-24","2024-06-25")]
+    assert all(verify(r) for r in temporal)
+    (out/"temporal-billing.json").write_text(json.dumps(temporal,sort_keys=True,separators=(",",":")),encoding="utf-8",newline="\n")
     (out/"story.json").write_text(json.dumps(story,sort_keys=True,separators=(",",":")),encoding="utf-8",newline="\n")
 if __name__=="__main__":main()

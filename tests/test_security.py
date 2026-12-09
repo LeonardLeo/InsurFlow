@@ -175,7 +175,7 @@ class SecureWorkspaceTests(unittest.TestCase):
             self.assertEqual(e.code,expected)
             return json.load(e),e.headers
     def test_unauthenticated_and_bad_host(self):
-        for route in ("/api/overview","/api/history","/api/audit-integrity","/api/ledger"):
+        for route in ("/api/overview","/api/history","/api/audit-integrity","/api/ledger","/api/temporal-billing"):
             self.request(route,expected=401)
         self.request("/api/incident",{"fault":"healthy"},expected=401)
         self.request("/api/overview",role="viewer",host="untrusted.example",expected=403)
@@ -196,6 +196,9 @@ class SecureWorkspaceTests(unittest.TestCase):
         for role in ("viewer","reviewer"):
             self.request("/api/incident",{"fault":"healthy"},role=role,expected=403)
         self.request("/api/stress-search",{},role="viewer",expected=403)
+        fixture,_=self.request("/api/temporal-billing?as_of=2024-06-21",role="viewer")
+        self.assertEqual(fixture["totals"]["projected_term_obligation_pence"],25000)
+        self.request("/api/temporal-billing?as_of=invalid",role="viewer",expected=422)
         r,_=self.request("/api/incident",{"fault":"healthy"},role="analyst",expected=201)
         self.assertEqual(r["audit"]["actor"],"analyst")
         self.assertEqual(r["audit"]["role"],"analyst")

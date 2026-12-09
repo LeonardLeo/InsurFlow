@@ -133,3 +133,65 @@ class TemporalWorkspaceTests(unittest.TestCase):
                     self.assertEqual(error.exception.code,422)
                     error.exception.close()
             finally:server.shutdown();t.join()
+
+class TemporalBoundaryTests(unittest.TestCase):
+    def test_zero_premium_late_change_and_credit(self):
+        d=example();d["cash"]=[]
+        d["events"]=[{"id":"Z","kind":"amendment","effective":"2024-01-01","recorded":"2024-12-31",
+                      "changes":{"annual_premium_pence":0}}]
+        before=replay(**d,as_of="2024-12-31")
+        after=replay(**d,as_of="2025-01-01")
+        self.assertEqual(after["modelled_charges"][:-1],before["modelled_charges"])
+        self.assertEqual(after["modelled_charges"][-1]["amount_pence"],-36500)
+        self.assertEqual(after["totals"]["projected_term_obligation_pence"],0)
+        self.assertEqual(after["totals"]["earned_to_cutoff_pence"],0)
+
+    def test_same_recording_day_atomic_effective_changes(self):
+        d=example();d["cash"]=[]
+        d["events"]=[
+          {"id":"A","kind":"amendment","effective":"2024-02-20","recorded":"2024-04-10","changes":{"annual_premium_pence":73000}},
+          {"id":"B","kind":"amendment","effective":"2024-02-20","recorded":"2024-04-10","changes":{"contact_channel":"phone"}}]
+        r=replay(**d,as_of="2024-04-11")
+        self.assertEqual(len(r["revisions"]),1)
+        self.assertEqual(r["revisions"][0]["event_ids"],["A","B"])
+        self.assertEqual(r["contract_versions"][-1]["state"]["contact_channel"],"phone")
+        d["events"].reverse()
+        self.assertEqual(r,replay(**d,as_of="2024-04-11"))
+        d["events"][0]["changes"]={"annual_premium_pence":10000}
+        with self.assertRaisesRegex(ValueError,"Conflicting"):replay(**d,as_of="2024-04-11")
+
+    def test_multiple_partial_refunds_are_bounded(self):
+        d=example()
+        d["cash"].append({"id":"R2","kind":"refund","date":"2024-06-25","recorded":"2024-06-25",
+                          "amount_pence":2042,"receipt_id":"P2"})
+        r=replay(**d,as_of="2024-06-26")
+        self.assertEqual(r["totals"]["refunded_pence"],3042)
+        self.assertEqual(r["totals"]["net_receipts_pence"],3042)
+        d["cash"][-1]["amount_pence"]+=1
+        with self.assertRaisesRegex(ValueError,"exceeds"):replay(**d,as_of="2024-06-26")
+
+    def test_exact_penny_reconciliation_across_varied_terms(self):
+        from random import Random
+        rng=Random(734)
+        start=date(2024,1,1)
+        for i in range(40):
+            span=rng.randrange(12,367)
+            cut=rng.randrange(1,span)
+            change=rng.randrange(cut)
+            p0,p1=rng.randrange(100001),rng.randrange(100001)
+            d={"policy":{"id":"CASE","product":"motor","start":str(start),"scheduled_end":str(start+timedelta(days=span)),
+                         "annual_premium_pence":p0},
+               "events":[{"id":"A","kind":"amendment","effective":str(start+timedelta(days=change)),
+                          "recorded":str(start+timedelta(days=span+1)),"changes":{"annual_premium_pence":p1}},
+                         {"id":"C","kind":"cancellation","effective":str(start+timedelta(days=cut)),
+                          "recorded":str(start+timedelta(days=span+2)),"changes":{}}],
+               "cash":[]}
+            r=replay(**d,as_of=str(start+timedelta(days=span+3)))
+            # Independent integer daily sum and half-up division.
+            numer=sum(p0 if j<change else p1 for j in range(cut))
+            expected=(2*numer+span)//(2*span)
+            self.assertEqual(r["totals"]["earned_to_cutoff_pence"],expected)
+            self.assertEqual(r["totals"]["projected_term_obligation_pence"],expected)
+            self.assertEqual(sum(x["amount_pence"] for x in r["modelled_charges"]),expected)
+            self.assertFalse(r["future_projected_charges"])
+            self.assertTrue(verify(r))
