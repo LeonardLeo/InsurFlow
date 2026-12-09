@@ -3,6 +3,9 @@ on:
   push:
     paths:
       - 'insurflow/web/**'
+      - 'insurflow/executive.py'
+      - 'insurflow/executive_story.py'
+      - 'insurflow/decision_record.py'
       - 'tests/accessibility_browser.py'
       - 'docs/evaluation-readiness.md'
       - '.github/workflows/accessibility.yml'
@@ -31,4 +34,6 @@ jobs:
         if: always()
         with:
           name: accessibility-evidence
-          path: accessibility-evidence.json
+          path: |
+            accessibility-evidence.json
+            report-accessibility-artifacts/

@@ -23,7 +23,55 @@ VIEWS=tuple(TASKS)
 REQUIRED_STATES={view+"/group:"+group for view,groups in TASKS.items() for group in groups}
 REQUIRED_STATES.update(("investigation","guided/design","guided/expanded-assumptions","guided/challenge",
                        "guided/verify","mobile/overview","mobile/recorded-register","mobile/sign-in","mobile/viewer-records"))
+EXPORTS=("executive-story","investment-planning","investment-with-pilot","decision-pending","decision-outdated")
+REQUIRED_STATES.update("export/"+name+"/"+size for name in EXPORTS for size in ("desktop","mobile"))
 TAGS=["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa","best-practice"]
+
+def export_documents():
+    from insurflow.executive_story import build_story,render_story
+    from insurflow.executive import render_brief
+    from insurflow.investment_evidence import build_investment_evidence,assess_supplied_pilot,demo_csv
+    from insurflow.lifecycle import generate_book
+    from insurflow.linked import generate_linked
+    from insurflow.decision_record import bundle,review,html_brief
+    from test_investment_evidence import example_plan
+    story=build_story();plan=story["plan"]
+    book=generate_book(1000);records=generate_linked(book,1000)
+    legacy=build_investment_evidence(book,records,example_plan(),runs=3)
+    pilot=assess_supplied_pilot(legacy,demo_csv(legacy["plan_id"],"small"))
+    initial={"id":2,"actor":"analyst","recorded_at":"2026-01-01T00:00:00Z","result":story["benchmark_fixtures"]["safe"]}
+    adverse={"id":4,"actor":"analyst","recorded_at":"2026-01-01T00:02:00Z","result":story["benchmark_fixtures"]["harm"]}
+    assessment=review(plan,1,[initial],2,"needs_work","Synthetic acceptance only.","reviewer","analyst")
+    entry={"id":3,"actor":"reviewer","recorded_at":"2026-01-01T00:01:00Z","result":assessment}
+    outdated=bundle(plan,1,[initial,adverse],[entry],"analyst")
+    assert outdated["status"]=="review_outdated"
+    return {"executive-story":render_story(story),"investment-planning":render_brief(legacy),
+            "investment-with-pilot":render_brief(legacy,pilot),
+            "decision-pending":html_brief(bundle(plan,1,[],[],"analyst")),
+            "decision-outdated":html_brief(outdated)}
+
+def audit_exports(browser,axe,results,output):
+    docs=export_documents()
+    assert set(docs)==set(EXPORTS)
+    output.mkdir(parents=True,exist_ok=True)
+    for name,html in docs.items():
+        (output/(name+".html")).write_text(html,encoding="utf-8")
+        for size,viewport in (("desktop",{"width":1440,"height":1000}),("mobile",{"width":320,"height":720})):
+            page=browser.new_page(viewport=viewport)
+            page.set_content(html,wait_until="load")
+            page.add_script_tag(path=str(axe.resolve()))
+            audit(page,"export/"+name+"/"+size,results)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),name
+            regions=page.locator('.report-table')
+            assert regions.count()==page.locator("table").count()
+            names=regions.evaluate_all("els=>els.map(e=>e.getAttribute('aria-label'))")
+            assert len(names)==len(set(names)) and all(names)
+            for region in regions.all():
+                assert region.locator("caption").inner_text()==region.get_attribute("aria-label")
+                assert region.locator("thead th:not([scope=col])").count()==0
+                region.focus();expect(region).to_be_focused()
+            page.screenshot(path=str(output/(name+"-"+size+".png")),full_page=True)
+            page.close()
 
 def audit(page,name,results):
     page.wait_for_load_state("networkidle",timeout=30000)
@@ -105,10 +153,11 @@ def main():
                     audit(page,"mobile/viewer-records",results)
                     page.close()
                 finally:server.shutdown();thread.join()
+            audit_exports(browser,args.axe,results,args.output.parent/"report-accessibility-artifacts")
             browser.close()
     finally:
         args.output.parent.mkdir(parents=True,exist_ok=True)
-        args.output.write_text(json.dumps({"schema":"insurflow-accessibility-audit-v2","gate":GATE,"tags":TAGS,
+        args.output.write_text(json.dumps({"schema":"insurflow-accessibility-audit-v3","gate":GATE,"tags":TAGS,
             "required_states":sorted(REQUIRED_STATES),
             "states":results,"state_count":len(results),
             "limitations":["Automated checks do not establish WCAG conformance.",
