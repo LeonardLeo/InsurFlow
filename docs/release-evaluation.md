@@ -22,11 +22,11 @@ Create a clean local environment:
 
 ```sh
 python -m venv .venv
-# Linux/macOS: .venv/bin/python; Windows: .venv\Scripts\python.exe
-python -m pip install --no-deps insurflow-0.4.0rc1-py3-none-any.whl
-python -m insurflow.release_evaluation . --verify
-python -m insurflow.demo --story --output reproduced-story.json --html reproduced-story.html
-python -m insurflow.workspace --demo --audit-db :memory:
+# Linux/macOS (replace .venv/bin/python with .venv\\Scripts\\python.exe on Windows)
+.venv/bin/python -m pip install --no-deps insurflow-0.4.0rc1-py3-none-any.whl
+.venv/bin/python -m insurflow.release_evaluation . --verify
+.venv/bin/python -m insurflow.demo --story --output reproduced-story.json --html reproduced-story.html
+.venv/bin/python -m insurflow.workspace --demo --audit-db :memory:
 ```
 
 Activate the virtual environment or use its Python executable for every command after creation. Open the printed loopback address. For secure mode consult the existing setup documentation. Do not expose the server to a network or import real records.
