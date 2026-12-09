@@ -34,6 +34,7 @@ from .decision_record import review as review_investigation, bundle as decision_
 from .plan_sensitivity import assess_sensitivity
 from .roster_search import search as roster_search
 from .computation import CalculationCache,CalculationBusy
+from .isolated_calculations import IsolatedCalculations,CalculationDeadline,CalculationUnavailable
 from .http_input import read_object,content_length
 from .portfolio import joint_experiment
 from .scenario import Intervention
@@ -49,7 +50,7 @@ from .investment_evidence import build_investment_evidence, assess_supplied_pilo
 
 ASSETS = Path(__file__).with_name("web")
 
-def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None, access=None, calculation_cache=True, *, connection_limit=24, idle_timeout=5, connection_deadline=120):
+def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None, access=None, calculation_cache=True, *, connection_limit=24, idle_timeout=5, connection_deadline=120, isolated_calculations=False, calculation_workers=2, calculation_deadline=90):
     if not 100 <= customers <= 10000:
         raise ValueError("customers must be 100..10000")
     adapter=source if source is not None else MemorySource(generate_book(customers,seed))
@@ -91,6 +92,12 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
     def evidence(reason,option):
         return build_dossier(imported,records,reason,option,runs=30,seed=seed)
     calculations=CalculationCache(enabled=calculation_cache)
+    if type(isolated_calculations) is not bool:raise ValueError("Invalid calculation execution mode")
+    executor=IsolatedCalculations(calculation_workers,calculation_deadline) if isolated_calculations else None
+    def execute(operation,inputs,local):
+        if executor is None:return local()
+        # Pure workforce calculation requires neither source book nor servicing records.
+        return executor.run(operation,{} if operation=="workforce" else book,[] if operation=="workforce" else records,seed,inputs)
     audit=SealedAudit(audit_db,access.audit_key) if access else AuditStore(audit_db)
     class Handler(BaseHTTPRequestHandler):
         def allowed_hosts(self):
@@ -178,7 +185,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if set(q) not in ({"investigation_id","scenario"},{"investigation_id","scenario","evidence_id"}) or type(q["investigation_id"]) is not int or q["investigation_id"]<1:
                         raise ValueError("Invalid recorded plan sensitivity request")
                     plan=audit.get(dataset_id,"investigation",q["investigation_id"])
-                    result=calculations.calculate("plan-sensitivity",{"evidence_id":plan["evidence_id"],"scenario":q["scenario"]},lambda x:assess_sensitivity(book,records,plan,x["scenario"]))
+                    result=calculations.calculate("plan-sensitivity",{"evidence_id":plan["evidence_id"],"scenario":q["scenario"]},lambda x:execute("plan-sensitivity",{"plan":plan,"scenario":x["scenario"]},lambda:assess_sensitivity(book,records,plan,x["scenario"])))
                     identity=self.authorise(action)
                     if identity is None:return
                     if "evidence_id" not in q:return self.json_response(200,result)
@@ -187,7 +194,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 if u.path=="/api/roster-search":
                     if set(q)!={"inputs","strategy","stress","budget"}:
                         raise ValueError("Invalid roster search request")
-                    result=calculations.calculate("roster-search",q,lambda x:roster_search(book,records,**x,seed=seed,runs=10))
+                    result=calculations.calculate("roster-search",q,lambda x:execute("roster-search",x,lambda:roster_search(book,records,**x,seed=seed,runs=10)))
                     if self.authorise("model") is None:return
                     return self.json_response(200,result)
                 if u.path=="/api/investigation-review":
@@ -213,7 +220,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         kind="investigation"
                         request={k:q[k] for k in ("inputs","strategy","stress")}
                         if "numerical_profile" in q:request["numerical_profile"]=q["numerical_profile"]
-                        result=calculations.calculate("investigation",request,lambda x:build_investigation(book,records,**x,runs=20,seed=seed))
+                        result=calculations.calculate("investigation",request,lambda x:execute("investigation",x,lambda:build_investigation(book,records,**x,runs=20,seed=seed)))
                     else:
                         kind="investigation_pilot"
                         plan=audit.get(dataset_id,"investigation",q["investigation_id"])
@@ -228,15 +235,20 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 if u.path=="/api/connected-workforce":
                     if set(q)!=set(example_inputs()):
                         raise ValueError("Invalid connected workforce request")
-                    return self.json_response(200,connected_workforce(book,records,**q,runs=20,seed=seed))
+                    result=execute("connected-workforce",q,lambda:connected_workforce(book,records,**q,runs=20,seed=seed))
+                    if self.authorise("model") is None:return
+                    return self.json_response(200,result)
                 if u.path=="/api/workforce":
                     if set(q)!={"demand","baseline","proposal","gates"}:
                         raise ValueError("Invalid workforce request")
-                    return self.json_response(200,compare_workforce(**q,runs=20,seed=seed))
+                    result=execute("workforce",q,lambda:compare_workforce(**q,runs=20,seed=seed))
+                    if self.authorise("model") is None:return
+                    return self.json_response(200,result)
                 if u.path=="/api/stress-search":
                     if set(q)!={"plan","agents","stress"}:
                         raise ValueError("Invalid search request")
-                    result=search(records,q["plan"],q["agents"],runs=20,seed=seed,stress=q["stress"],dataset_id=dataset_id)
+                    result=execute("stress-search",{**q,"dataset_id":dataset_id},lambda:search(records,q["plan"],q["agents"],runs=20,seed=seed,stress=q["stress"],dataset_id=dataset_id))
+                    if self.authorise("model") is None:return
                     return self.send_payload(200,json.dumps(result,allow_nan=False).encode(),"application/json")
                 if u.path=="/api/contract-preview":
                     if set(q)!={"policy_id","amendments"} or not isinstance(q["amendments"],list) or len(q["amendments"])>12:
@@ -281,6 +293,10 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     result=verification(q["reason"])
                 entry=self.record(kind,result,identity)
                 self.send_payload(201,json.dumps({**result,"audit":entry},allow_nan=False).encode(),"application/json")
+            except CalculationDeadline as exc:
+                self.json_response(504,{"error":str(exc)})
+            except CalculationUnavailable as exc:
+                self.json_response(503,{"error":str(exc)},(("Retry-After","2"),))
             except CalculationBusy as exc:
                 self.json_response(503,{"error":str(exc)},(("Retry-After","2"),))
             except (ValueError,TypeError,KeyError,OverflowError,RecursionError) as exc:
@@ -568,6 +584,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
     try:
         server=WorkspaceServer(("127.0.0.1",port),Handler,connection_limit=connection_limit,idle_timeout=idle_timeout,connection_deadline=connection_deadline)
         server.calculations=calculations
+        server.calculation_executor=executor
         return server
     except BaseException:
         audit.close()
@@ -581,6 +598,9 @@ def main():
     p.add_argument("--connection-limit",type=int,default=24)
     p.add_argument("--idle-timeout",type=float,default=5)
     p.add_argument("--connection-deadline",type=float,default=120,help="Maximum transport lifetime in seconds; does not cancel calculations")
+    p.add_argument("--isolated-calculations",action="store_true",help="Experimental bounded child processes for six model operations")
+    p.add_argument("--calculation-workers",type=int,default=2)
+    p.add_argument("--calculation-deadline",type=float,default=90)
     p.add_argument("--audit-db",default="insurflow-history.sqlite3",help="Local SQLite investigation history")
     sources=p.add_mutually_exclusive_group()
     sources.add_argument("--source-port",type=int,help="Optional local synthetic snapshot API port")
@@ -598,7 +618,7 @@ def main():
     if a.snapshot_db:
         with Registry(a.snapshot_db) as registry:
             source=registry.pinned_source()
-    with make_server(a.customers,a.seed,a.port,a.audit_db,source=source,access=access,connection_limit=a.connection_limit,idle_timeout=a.idle_timeout,connection_deadline=a.connection_deadline) as server:
+    with make_server(a.customers,a.seed,a.port,a.audit_db,source=source,access=access,connection_limit=a.connection_limit,idle_timeout=a.idle_timeout,connection_deadline=a.connection_deadline,isolated_calculations=a.isolated_calculations,calculation_workers=a.calculation_workers,calculation_deadline=a.calculation_deadline) as server:
         print("InsurFlow workspace: http://127.0.0.1:"+str(server.server_port),flush=True)
         server.serve_forever()
 

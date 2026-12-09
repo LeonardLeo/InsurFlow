@@ -202,3 +202,7 @@ The optional [V2 evaluation protocol](docs/evaluation-protocol-v2.md) freezes th
 ### As-of policy and billing replay
 
 In **Policy and billing → As-of billing replay**, compare explicit fictional effective and recording dates before and after late amendments, cancellation and refunds. The separate fixed journal preserves earlier modelled charges and separates earned premium, projected obligations and known cash. Export fingerprinted JSON or run `python -m insurflow.temporal_billing --as-of 2024-06-21`. See [knowledge-time billing](docs/temporal-billing.md). This example does not reconstruct the imported book, which lacks historical recording timestamps.
+
+### Experimental isolated calculations
+
+Run `python -m insurflow.workspace --demo --isolated-calculations --calculation-workers 2 --calculation-deadline 90` to execute six selected expensive model operations in bounded child processes. The existing in-process mode remains the default while acceptance is assessed. See [calculation isolation](docs/calculation-isolation.md) for scope, limits and recovery behaviour.
