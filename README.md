@@ -159,3 +159,7 @@ See [guided investigation methodology](docs/guided-investigation.md) for the new
 ### Guided review and roster search
 
 Authenticated reviewer accounts can assess recorded guided investigations. The review is tied to the complete linked pilot set at the time of review; later evidence makes it outdated. Export a printable HTML management brief or the complete fingerprinted JSON decision record. Demo mode does not create reviewer assessments. The optional roster search evaluates a limited neighbourhood of break, shift and flexible-headcount changes and screens the selected feasible candidate with separate simulation seeds. It never authorises staffing changes. See [guided investigation](docs/guided-investigation.md).
+
+### Model reference and authenticated workload checks
+
+The workforce scheduler is cross-checked against a separately written integer-minute oracle. See [model validation](docs/model-validation.md) for the routing policy and limits. Run `python -m insurflow.workload_benchmark --output authenticated-workload.json` to measure a bounded mixed workload of authenticated planning previews and sealed record writes. The benchmark verifies identical outputs, duplicate prevention and the final audit chain; it does not establish production scalability.

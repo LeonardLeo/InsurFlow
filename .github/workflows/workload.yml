@@ -1,0 +1,23 @@
+name: Authenticated workload evidence
+on:
+  push:
+    paths:
+      - 'insurflow/**'
+      - '.github/workflows/workload.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mixed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m insurflow.workload_benchmark --customers 1000 --contacts 480 --workers 4 --output authenticated-workload.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: authenticated-workload
+          path: authenticated-workload.json
