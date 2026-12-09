@@ -171,3 +171,11 @@ Guided planning and roster search reuse deterministic calculations within one fi
 ## Commercial evaluation
 
 Guidewire analytics, Celonis process intelligence and workforce platforms such as NiCE already cover overlapping capabilities. InsurFlow's focused decision workflow is a hypothesis to evaluate against approved existing tools, not a claim of superiority. The [commercial evaluation protocol](docs/commercial-validation.md) specifies a prospective paired usability exercise and independent evidence requirements. No evaluation has been conducted with insurer staff or real records.
+
+## Portable synthetic sources and assumption sensitivity
+
+Generate and verify a portable synthetic source with `python -m insurflow.interchange generate synthetic-book.json` and `python -m insurflow.interchange verify synthetic-book.json`. Use `--source-file synthetic-book.json` on the workspace or registry stage command. See [interchange contract](docs/interchange.md). Run `python -m insurflow.routing_sensitivity --output routing-sensitivity.json` to compare reservation and event-time routing under exponential and lognormal handling assumptions. See [routing sensitivity](docs/routing-sensitivity.md).
+
+## Offline account administration
+
+Stop every workspace using the credentials file before adding, resetting or disabling an account. Inspect `python -m insurflow.accounts credentials.json status`, then use the reported revision with `--expected` and explicitly confirm `--offline`. Passwords are prompted, never passed on the command line. The audit key and historical usernames are preserved. Restart the workspace to apply the change and invalidate old sessions. See [account lifecycle](docs/accounts.md).

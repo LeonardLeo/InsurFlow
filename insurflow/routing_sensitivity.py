@@ -94,7 +94,7 @@ def compare(demand,roster,runs=20,seed=42):
             for policy in policies:
                 result=simulate(events,r,d) if policy=="reservation" else dispatch(events,r,d,policy)
                 m=result["overall"]
-                row={k:m[k] for k in ("offered","served","service_level","abandonment_rate","staff_cost","missed_break_minutes","overtime_minutes")}
+                row={k:m[k] for k in ("offered","served","abandoned","service_level","abandonment_rate","staff_cost","missed_break_minutes","overtime_minutes")}
                 for s in SKILLS:
                     for k in ("service_level","abandonment_rate"):
                         row[s+"_"+k]=result["skills"][s][k]

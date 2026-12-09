@@ -50,7 +50,7 @@ class Access:
         if not isinstance(users,dict) or not 1<=len(users)<=100:
             raise ValueError("Invalid account inventory")
         for name,u in users.items():
-            if not USERNAME.fullmatch(name) or not isinstance(u,dict) or set(u)!={"role","salt","hash"} or u["role"] not in ROLES or not re.fullmatch(r"[0-9a-f]{32}",u["salt"]) or not re.fullmatch(r"[0-9a-f]{64}",u["hash"]):
+            if not USERNAME.fullmatch(name) or not isinstance(u,dict) or set(u) not in ({"role","salt","hash"},{"role","salt","hash","disabled"}) or type(u.get("disabled",False)) is not bool or u["role"] not in ROLES or not re.fullmatch(r"[0-9a-f]{32}",u["salt"]) or not re.fullmatch(r"[0-9a-f]{64}",u["hash"]):
                 raise ValueError("Invalid account record")
         self.users={k:dict(v) for k,v in users.items()}
         self.audit_key=bytes.fromhex(config["audit_key"])
@@ -77,7 +77,7 @@ class Access:
                 return None
             u=self.users.get(username)
             candidate=password_hash(password,u["salt"] if u else self.dummy_salt)
-            if not hmac.compare_digest(candidate,u["hash"] if u else "0"*64) or u is None:
+            if not hmac.compare_digest(candidate,u["hash"] if u else "0"*64) or u is None or u.get("disabled",False):
                 self.failures.append(now)
                 return None
             self.sessions={k:v for k,v in self.sessions.items() if v[1]>now}

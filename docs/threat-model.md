@@ -20,3 +20,5 @@ The workspace binds to loopback, uses fictional insurance records, and is intend
 ## Unresolved security requirements
 
 A production service needs managed identities, account provisioning and revocation, secret rotation, secure transport, network and process isolation, total request and compute budgets, external audit anchors, data retention/access policy, observability, backups, vulnerability review and an independently conducted penetration test. The current architecture makes no such claim. These are explicit acceptance gaps, not features awaiting a cosmetic change.
+
+Offline account administration now supports revision-checked addition, password reset and permanent disablement, preserving the existing audit key and reserved identities. It requires all workspaces using the file to be stopped and restarted. It does not implement live identity administration or atomic online revocation. See [account lifecycle](accounts.md).

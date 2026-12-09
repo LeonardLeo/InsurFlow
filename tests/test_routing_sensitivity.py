@@ -39,7 +39,7 @@ class RoutingTests(unittest.TestCase):
         self.assertTrue(all(v["mean"]==0 for v in r["options"][0]["paired_change"].values()))
         for o in r["options"]:
             m=o["metrics"]
-            self.assertAlmostEqual(m["offered"]["mean"],m["served"]["mean"]+m["offered"]["mean"]-m["served"]["mean"])
+            self.assertAlmostEqual(m["offered"]["mean"],m["served"]["mean"]+m["abandoned"]["mean"])
             self.assertTrue(0<=m["service_level"]["mean"]<=1)
     def test_empty_demand(self):
         x=example_inputs();x["demand"]["contacts"]=0
