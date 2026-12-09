@@ -31,6 +31,7 @@ from .workforce import compare as compare_workforce
 from .connected_workforce import experiment as connected_workforce, example_inputs
 from .investigation import build as build_investigation, assess as assess_investigation, template as investigation_template
 from .decision_record import review as review_investigation, bundle as decision_bundle, html_brief
+from .decision_register import project as decision_register
 from .plan_sensitivity import assess_sensitivity
 from .roster_search import search as roster_search
 from .computation import CalculationCache,CalculationBusy
@@ -492,6 +493,13 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         intervention=replace(illustrative_options()["digital_repair"],**{k:float(q[k][0]) for k in ("reach","support_reach","success","investment","monthly_cost") if k in q}))
                 except (ValueError,OverflowError) as exc:
                     status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/decision-register":
+                try:
+                    q=parse_qs(u.query,keep_blank_values=True)
+                    if set(q)-{"limit"} or any(len(v)!=1 for v in q.values()):
+                        raise ValueError("Invalid decision register query")
+                    payload=decision_register(audit.decision_snapshot(dataset_id,int(q.get("limit",["10"])[0])),dataset_id)
+                except (ValueError,TypeError,KeyError,OverflowError) as exc:status,payload=422,{"error":str(exc)}
             elif u.path=="/api/investigation":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)

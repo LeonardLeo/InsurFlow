@@ -171,3 +171,12 @@ class SealedAudit(AuditStore):
                 return json.loads(row[0])
             finally:
                 self.db.rollback()
+
+    def decision_snapshot(self,dataset_id,limit=10):
+        # One verified read transaction across all rows, including linked evidence.
+        with self.lock:
+            self.db.execute("BEGIN")
+            try:
+                self._verify()
+                return self._decision_snapshot(dataset_id,limit,sealed=True)
+            finally:self.db.rollback()
