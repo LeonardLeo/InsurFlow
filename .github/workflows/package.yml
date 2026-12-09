@@ -24,11 +24,20 @@ jobs:
           "$RUNNER_TEMP/insurflow-installed/bin/pip" install --no-deps dist/*.whl
           cp tests/installed_smoke.py "$RUNNER_TEMP/installed_smoke.py"
           cp tests/installed_source_smoke.py "$RUNNER_TEMP/installed_source_smoke.py"
+          mkdir -p "$RUNNER_TEMP/evaluation"
+          cp dist/*.whl docs/ceo-evaluation.md docs/cto-evaluation.md docs/release-evaluation.md "$RUNNER_TEMP/evaluation/"
           cd "$RUNNER_TEMP"
           insurflow-installed/bin/python -I installed_smoke.py
           insurflow-installed/bin/python -I installed_source_smoke.py
           insurflow-installed/bin/insurflow-demo --output executive-demo.json
           insurflow-installed/bin/insurflow-demo --story --output executive-story.json --html executive-story.html
+          cp installed-source-acceptance.json executive-demo.json executive-story.json executive-story.html evaluation/
+          insurflow-installed/bin/python -I -m insurflow.release_evaluation evaluation --commit "$GITHUB_SHA"
+          insurflow-installed/bin/python -I -m insurflow.release_evaluation evaluation --verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-candidate-${{ matrix.python }}
+          path: ${{ runner.temp }}/evaluation/
       - uses: actions/upload-artifact@v4
         with:
           name: installed-package-${{ matrix.python }}

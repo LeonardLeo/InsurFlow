@@ -42,7 +42,7 @@ def sensitivity_state(entries):
     if {e["result"]["scenario"] for e in entries}!={"base","compound_pressure"}:return "sensitivity_incomplete"
     return "modelled_checks_met"
 
-def review(plan,investigation_id,pilots,pilot_id,verdict,note,actor,plan_author,sensitivities=()):
+def review(plan,investigation_id,pilots,pilot_id,verdict,note,actor,plan_author,sensitivities=(),reviewed_bundle_id=None):
     check_integrity(plan)
     if actor==plan_author or not isinstance(actor,str) or not actor:
         raise ValueError("Review requires a different authenticated author")
@@ -54,6 +54,7 @@ def review(plan,investigation_id,pilots,pilot_id,verdict,note,actor,plan_author,
         raise ValueError("Incomplete or invalid linked pilot history")
     if any(e.get("actor")==actor for e in pilots):
         raise ValueError("Reviewer must not have authored the underlying pilot evidence")
+    if reviewed_bundle_id is not None and (not isinstance(reviewed_bundle_id,str) or len(reviewed_bundle_id)!=64):raise ValueError("Invalid reviewed bundle identity")
     refs=sensitivity_refs(plan,sensitivities)
     if any(e.get("actor")==actor for e in sensitivities):raise ValueError("Reviewer must not have authored sensitivity evidence")
     selected=next((e for e in pilots if e["id"]==pilot_id),None)
@@ -68,7 +69,7 @@ def review(plan,investigation_id,pilots,pilot_id,verdict,note,actor,plan_author,
             "plan_id":plan["plan_id"],"investment_evidence_id":plan["evidence_id"],"investigation_id":investigation_id,
             "reason":plan["reason"],"option":plan["option"],"pilot_id":pilot_id,
             "pilot_evidence_id":selected["result"]["evidence_id"] if selected else None,
-            "pilot_refs":pilot_refs(pilots),"sensitivity_refs":refs,"status":verdict,"reviewer":actor,"note":note.strip(),
+            "pilot_refs":pilot_refs(pilots),"sensitivity_refs":refs,"reviewed_bundle_id":reviewed_bundle_id,"status":verdict,"reviewer":actor,"note":note.strip(),
             "limitations":["Review is of recorded synthetic evidence only. No deployment authorised.",
                            "A subsequent pilot or sensitivity record makes this review historical until the expanded evidence is reviewed."]}
     result["evidence_id"]=fingerprint(result)

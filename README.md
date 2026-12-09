@@ -181,3 +181,7 @@ Generate and verify a portable synthetic source with `python -m insurflow.interc
 Stop every workspace using the credentials file before adding, resetting or disabling an account. Inspect `python -m insurflow.accounts credentials.json status`, then use the reported revision with `--expected` and explicitly confirm `--offline`. Passwords are prompted, never passed on the command line. The audit key and historical usernames are preserved. Restart the workspace to apply the change and invalidate old sessions. See [account lifecycle](docs/accounts.md).
 
 The specialist workspaces open in focused task sections. Use the task navigation to inspect advanced calculations, or choose All sections for the original full report. The [workspace design notes](docs/workspace-design.md) describe the grouping. Installed-package acceptance also loads an independently constructed portable synthetic book and checks its direct and registry-backed workspace results.
+
+## Evaluation candidate
+
+The unmerged `0.4.0rc1` evaluation candidate is built and tested in CI; it is not a published release. Read the [CEO discussion guide](docs/ceo-evaluation.md), [CTO evaluation guide](docs/cto-evaluation.md) and [candidate verification instructions](docs/release-evaluation.md). Guided reviewer V2 requires recorded base and compound sensitivity checks for a favourable assessment; prior reviews are retained as historical evidence.

@@ -199,7 +199,7 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         author=audit.author(dataset_id,"investigation",q["investigation_id"])
                         current=decision_bundle(plan,q["investigation_id"],pilots,reviews,author,sensitivities)
                         if current["bundle_id"]!=q["expected_bundle_id"]:raise ValueError("Decision evidence changed; reopen the investigation before reviewing")
-                        result=review_investigation(plan,q["investigation_id"],pilots,q["pilot_id"],q["verdict"],q["note"],identity["username"],author,sensitivities)
+                        result=review_investigation(plan,q["investigation_id"],pilots,q["pilot_id"],q["verdict"],q["note"],identity["username"],author,sensitivities,current["bundle_id"])
                         entry=self.record("investigation_review",result,identity)
                     return self.json_response(201,{**result,"audit":entry})
                 if u.path in ("/api/investigation-plan","/api/investigation-pilot"):

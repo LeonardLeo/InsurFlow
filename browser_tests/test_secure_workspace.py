@@ -78,6 +78,14 @@ def test_authenticated_workflow():
                 expect(page.locator("#investigation-pilot-result")).to_have_attribute("data-state","loaded",timeout=30000)
                 page.get_by_role("button",name="Record investigation pilot").click()
                 expect(page.locator("#investigation-pilot-status")).to_contain_text("Recorded pilot #",timeout=30000)
+                page.get_by_text("Challenge recorded model assumptions",exact=True).click()
+                for scenario in ("base","compound_pressure"):
+                    page.locator("#plan-sensitivity-scenario").select_option(scenario)
+                    page.get_by_role("button",name="Run recorded sensitivity").click()
+                    expect(page.locator("#plan-sensitivity-result")).to_have_attribute("data-state","loaded",timeout=60000)
+                    page.get_by_role("button",name="Record sensitivity evidence").click()
+                    expect(page.locator(".plan-sensitivity [role=status]")).to_contain_text("Recorded sensitivity #",timeout=30000)
+                expect(page.locator(".guided-review-panel")).to_contain_text("2 recorded",timeout=30000)
                 navigate(page,"integration")
                 expect(page.get_by_role("heading",name="Active registry snapshot")).to_be_visible()
                 expect(page.locator(".registry-panel")).to_contain_text(revision)
@@ -114,6 +122,11 @@ def test_authenticated_workflow():
                 report=json.loads(decision.value.path().read_text(encoding="utf-8"))
                 assert report["bundle_id"]==fingerprint({k:v for k,v in report.items() if k!="bundle_id"})
                 assert report["reviews"][0]["actor"]=="reviewer"
+                assert len(report["sensitivities"])==2
+                assert all(e["actor"]=="analyst" for e in report["sensitivities"])
+                assert len(report["reviews"][0]["result"]["sensitivity_refs"])==2
+                assert report["reviews"][0]["result"]["reviewed_bundle_id"]
+                assert report["sensitivity_status"]=="sensitivity_review_required"
                 decision.value.save_as(str(out/"secure-guided-decision.json"))
                 with page.expect_download() as brief:
                     page.get_by_role("button",name="Download management brief").click()
@@ -139,6 +152,9 @@ def test_authenticated_workflow():
                 expect(page.get_by_role("button",name="Record guided review")).to_have_count(0)
                 expect(page.get_by_role("button",name="Evaluate supplied pilot")).to_be_disabled()
                 expect(page.get_by_role("button",name="Download management brief")).to_be_enabled()
+                page.get_by_text("Challenge recorded model assumptions",exact=True).click()
+                expect(page.get_by_role("button",name="Run recorded sensitivity")).to_be_disabled()
+                expect(page.locator(".guided-review-panel")).to_contain_text("2 recorded")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.screenshot(path=str(out/"secure-guided-viewer.png"),full_page=True)
                 assert not errors, errors

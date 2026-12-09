@@ -423,3 +423,21 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(s["investment_evidence_id"],p["evidence_id"])
         self.assertEqual(s["report_id"],fingerprint({k:v for k,v in s.items() if k!="report_id"}))
         self.assertEqual(self.read("/api/investigation?id="+str(i)),before)
+    def test_record_sensitivity_deduplicates_and_preserves_plan(self):
+        from insurflow.connected_workforce import example_inputs
+        x=example_inputs();x["demand"]["contacts"]=33
+        q={"inputs":x,"strategy":"combined","stress":.2}
+        p=self.post("/api/investigation-plan",q,expected=200)
+        saved=self.post("/api/investigation-plan",{**q,"evidence_id":p["evidence_id"]},expected=201)
+        i=saved["audit"]["id"];req={"investigation_id":i,"scenario":"base"}
+        s=self.post("/api/plan-sensitivity",req,expected=200)
+        with self.assertRaises(HTTPError) as err:
+            self.post("/api/plan-sensitivity",{**req,"evidence_id":"0"*64},expected=201)
+        self.assertEqual(err.exception.code,422)
+        a=self.post("/api/plan-sensitivity",{**req,"evidence_id":s["report_id"]},expected=201)
+        b=self.post("/api/plan-sensitivity",{**req,"evidence_id":s["report_id"]},expected=201)
+        self.assertEqual(a["audit"]["id"],b["audit"]["id"])
+        bundle=self.read("/api/investigation-brief?format=json&id="+str(i))
+        self.assertEqual(bundle["plan"],p)
+        self.assertEqual(len(bundle["sensitivities"]),1)
+        self.assertEqual(bundle["sensitivities"][0]["result"],s)
