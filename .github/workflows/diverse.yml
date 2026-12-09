@@ -1,0 +1,25 @@
+name: Diverse workload and recovery
+on:
+  push:
+    paths:
+      - 'insurflow/diverse_workload.py'
+      - 'insurflow/computation.py'
+      - 'insurflow/workspace.py'
+      - '.github/workflows/diverse.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  waves:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m insurflow.diverse_workload --waves 6 --contacts 240 --output diverse-workload.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diverse-workload
+          path: diverse-workload.json

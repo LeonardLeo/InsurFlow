@@ -95,7 +95,8 @@ function investigationWorkbench(d){
  }
  function verify(){
   heading("Verify and preserve the evidence","Recorded investigation #"+recordId+" / "+label(plan.reason)+". Supplied synthetic observations cannot clear failed planning gates.");
-  body.append(node("p","Planning: "+label(plan.status),"investigation-verdict"));
+  const gateCount=plan.checks.flatMap(s=>Object.values(s.checks)),met=gateCount.filter(g=>g.status==="met").length;
+  const lead=node("div",null,"verify-lead");lead.append(node("div","PLANNING POSITION","eyebrow"),node("h3",label(plan.status)),node("p",met+" of "+gateCount.length+" planning checks met. No deployment authorised.","note"));body.append(lead);
   const reviewBox=guidedReviewPanel(recordId);body.append(reviewBox,planSensitivityPanel(recordId,()=>reviewBox.refresh()));
   if(plan.strategy==="roster_only"){body.append(node("p","A digital servicing pilot cannot validate a roster-only decision. Workforce observations are required."),action("Return to priorities",()=>render(0),true));return;}
   const [l,fixture]=fieldSelect("investigation-fixture","Synthetic benchmark fixture",[["harm","Customer outcome deterioration"],["small","Insufficient observations"],["safe","Favourable fixture"],["no_benefit","No demonstrated benefit"]]),status=node("p",null,"note"),file=node("input"),fl=node("label","Supply product-specific synthetic CSV"),results=node("div");file.type="file";file.accept=".csv";file.id="investigation-csv";fl.append(file);status.id="investigation-pilot-status";status.setAttribute("role","status");results.id="investigation-pilot-result";
@@ -123,13 +124,16 @@ function guidedReviewPanel(id){
  p.refresh=async()=>{
   const token=++sequence;
   try{const r=await fetch("/api/investigation?id="+id),d=await r.json();if(!r.ok)throw Error(d.error);if(token!==sequence)return;
-  details.replaceChildren(node("p","Review state: "+label(d.decision),"review-state"),node("p",num(d.pilots.length)+" recorded pilot(s) / "+num(d.reviews.length)+" reviewer assessment(s)","note"));
-  details.append(node("p","Assumption challenges: "+label(d.sensitivity_status)+" / "+num(d.sensitivities.length)+" recorded","note"));
-  if(d.sensitivities.length)details.append(table("Recorded sensitivity",["ID","Scenario","Outcome"],d.sensitivities.map(e=>["#"+e.id,label(e.result.scenario),label(e.status)])));
-  if(d.pilots.length)details.append(table("Recorded pilots",["ID","Outcome","Recorded (UTC)"],d.pilots.map(e=>["#"+e.id,label(e.result.decision_status),e.recorded_at.slice(0,19).replace("T"," ")])));
-  for(const e of d.reviews){const card=node("article",null,"guided-review-note");card.append(node("strong","#"+e.id+" / "+e.result.reviewer+" / "+label(e.status)),node("p",e.result.note),node("p",e.recorded_at,"note"));details.append(card);}
+  const state=node("div",null,"review-overview");state.append(node("p","Review state: "+label(d.decision),"review-state"),node("p",num(d.pilots.length)+" recorded pilot(s) / "+num(d.reviews.length)+" reviewer assessment(s)","note"),node("p","Assumption challenges: "+label(d.sensitivity_status)+" / "+num(d.sensitivities.length)+" recorded","note"));
+  details.replaceChildren(state);
+  const history=node("details",null,"review-history");history.append(node("summary","Inspect recorded evidence and review history"));
+  if(d.sensitivities.length)history.append(table("Recorded sensitivity",["ID","Scenario","Outcome"],d.sensitivities.map(e=>["#"+e.id,label(e.result.scenario),label(e.status)])));
+  if(d.pilots.length)history.append(table("Recorded pilots",["ID","Outcome","Recorded (UTC)"],d.pilots.map(e=>["#"+e.id,label(e.result.decision_status),e.recorded_at.slice(0,19).replace("T"," ")])));
+  for(const e of d.reviews){const card=node("article",null,"guided-review-note");card.append(node("strong","#"+e.id+" / "+e.result.reviewer+" / "+label(e.status)),node("p",e.result.note),node("p",e.recorded_at,"note"));history.append(card);}
+  const latest=d.reviews.reduce((a,b)=>!a||b.id>a.id?b:a,null);if(latest){const summary=node("div",null,"latest-review");summary.append(node("strong","Latest assessment #"+latest.id+" · "+label(latest.status)),node("p",latest.result.note),node("small",latest.result.reviewer+" · "+latest.recorded_at.slice(0,19).replace("T"," ")));details.append(summary);}
+  details.append(history);
   if(accessContext.secure&&accessContext.identity?.role==="reviewer"){
-   const f=node("form"),[pl,pilot]=fieldSelect("guided-review-pilot","Recorded pilot",[["","No selected pilot"],...d.pilots.map(e=>[String(e.id),"#"+e.id+" / "+label(e.result.decision_status)])]),[vl,verdict]=fieldSelect("guided-review-verdict","Reviewer assessment",[["needs_work","Needs further work"],["candidate_for_further_review","Candidate for further review"]]),nl=node("label","Review note"),note=node("textarea"),b=node("button","Record guided review","action");
+   const f=node("form",null,"review-form"),[pl,pilot]=fieldSelect("guided-review-pilot","Recorded pilot",[["","No selected pilot"],...d.pilots.map(e=>[String(e.id),"#"+e.id+" / "+label(e.result.decision_status)])]),[vl,verdict]=fieldSelect("guided-review-verdict","Reviewer assessment",[["needs_work","Needs further work"],["candidate_for_further_review","Candidate for further review"]]),nl=node("label","Review note"),note=node("textarea"),b=node("button","Record guided review","action");
    note.id="guided-review-note";note.required=true;note.maxLength=500;note.rows=3;nl.append(note);b.type="submit";f.append(pl,vl,nl,b);details.append(f);
    f.addEventListener("submit",async e=>{e.preventDefault();b.disabled=true;try{const v=await evidenceRequest("/api/investigation-review",{investigation_id:id,pilot_id:pilot.value?Number(pilot.value):null,verdict:verdict.value,note:note.value,expected_bundle_id:d.bundle_id});status.textContent="Recorded guided review #"+v.audit.id;await p.refresh();}catch(err){status.textContent=err.message;b.disabled=false;}});
   }else details.append(node("p",accessContext.secure?"A separate reviewer account records assessments.":"Sign in using an authenticated reviewer account to record an assessment.","note"));
@@ -147,7 +151,11 @@ function planSensitivityPanel(id,onRecorded){
  run.addEventListener("click",async()=>{
   run.disabled=true;s.disabled=true;out.replaceChildren();delete out.dataset.state;status.textContent="Replaying the recorded scenario and alternative assumptions…";
   try{const r=await evidenceRequest("/api/plan-sensitivity",{investigation_id:id,scenario:s.value});
-   out.append(node("h3",label(r.status)),table("Assumption comparison",["Handling","Routing","Service P05","Home P05","Motor P05","Abandonment P95","Annual cost change P95","Unmet checks"],r.variants.map(v=>{const m=v.selected.metrics;return [label(v.distribution),label(v.routing),pct(m.service_level?.p05),pct(m.home_service_level?.p05),pct(m.motor_service_level?.p05),pct(m.abandonment_rate?.p95),moneyExact(m.annual_cost_change.p95),v.unmet_checks.length];})),node("p",r.limitations.join(" "),"note"));
+   const comparison=node("div",null,"sensitivity-comparison");
+   const header=node("div",null,"sensitivity-header");for(const t of ["Assumption","Service P05","Home P05","Motor P05","Abandonment P95","Annual cost P95","Unmet"])header.append(node("span",t));comparison.append(header);
+   for(const v of r.variants){const m=v.selected.metrics,row=node("article",null,"sensitivity-row");row.append(node("h4",label(v.distribution)+" / "+label(v.routing)));
+    for(const [title,value] of [["Service P05",pct(m.service_level?.p05)],["Home P05",pct(m.home_service_level?.p05)],["Motor P05",pct(m.motor_service_level?.p05)],["Abandonment P95",pct(m.abandonment_rate?.p95)],["Annual cost P95",moneyExact(m.annual_cost_change.p95)],["Unmet checks",String(v.unmet_checks.length)]]){const cell=node("div");cell.append(node("small",title),node("strong",value));row.append(cell);}comparison.append(row);}
+   out.append(node("h3",label(r.status)),comparison,node("p",r.limitations.join(" "),"note"));
    const b=node("button","Export recorded sensitivity","secondary-action");b.type="button";b.addEventListener("click",()=>exportFile("plan-sensitivity-"+r.report_id.slice(0,12)+".json",r.rawEvidence));out.append(b);const record=node("button","Record sensitivity evidence","action");record.type="button";record.addEventListener("click",async()=>{record.disabled=true;s.disabled=true;run.disabled=true;try{const saved=await evidenceRequest("/api/plan-sensitivity",{investigation_id:id,scenario:r.scenario,evidence_id:r.report_id});status.textContent="Recorded sensitivity #"+saved.audit.id;await onRecorded();}catch(e){status.textContent=e.message;record.disabled=false;}finally{s.disabled=false;run.disabled=false;applyRole();}});out.append(record);out.dataset.state="loaded";status.textContent="Original scenario replay matched the recorded evidence.";
   }catch(e){status.textContent=e.message;out.dataset.state="error";}finally{run.disabled=false;s.disabled=false;applyRole();}
  });return p;

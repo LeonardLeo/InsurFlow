@@ -355,6 +355,8 @@ def test_workspaces(base_url):
             page.locator("#plan-sensitivity-scenario").select_option("base" if name=="desktop" else "compound_pressure")
             page.get_by_role("button",name="Run recorded sensitivity").click()
             expect(page.locator("#plan-sensitivity-result")).to_have_attribute("data-state","loaded",timeout=60000)
+            expect(page.locator(".sensitivity-row")).to_have_count(6)
+            assert page.locator(".sensitivity-row").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1)")
             with page.expect_download() as sensitivity_download:
                 page.get_by_role("button",name="Export recorded sensitivity").click()
             sensitivity=json.loads(sensitivity_download.value.path().read_text(encoding="utf-8"))
@@ -380,6 +382,10 @@ def test_workspaces(base_url):
             expect(page.locator("#investigation-pilot-status")).to_contain_text("Recorded pilot #",timeout=30000)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             expect(page.locator(".guided-review-panel")).to_contain_text("1 recorded pilot(s)",timeout=30000)
+            expect(page.locator(".review-history")).not_to_have_attribute("open","")
+            page.get_by_text("Inspect recorded evidence and review history",exact=True).click()
+            expect(page.get_by_role("heading",name="Recorded pilots",exact=True)).to_be_visible()
+            page.get_by_text("Inspect recorded evidence and review history",exact=True).click()
             with page.expect_download() as decision_download:
                 page.get_by_role("button",name="Export complete decision record").click()
             decision=json.loads(decision_download.value.path().read_text(encoding="utf-8"))
