@@ -42,7 +42,7 @@ class AuditStore:
             cur=self.db.execute("INSERT INTO investigations(recorded_at,dataset_id,kind,status,payload) VALUES(?,?,?,?,?)",
                                 (now,dataset_id,kind,result["status"],payload))
             return {"id":cur.lastrowid,"recorded_at":now,"dataset_id":dataset_id,"kind":kind,"status":result["status"]}
-    def history(self,dataset_id,kind=None,limit=20):
+    def history(self,dataset_id,kind=None,limit=20,parent=None):
         if kind not in (None,"integration","verification","decision","investment","supplied_pilot","investigation","investigation_pilot") or type(limit) is not int or not 1<=limit<=100:
             raise ValueError("Invalid history query")
         query="SELECT id,recorded_at,dataset_id,kind,status,payload FROM investigations WHERE dataset_id=?"
@@ -50,6 +50,11 @@ class AuditStore:
         if kind:
             query+=" AND kind=?"
             args.append(kind)
+        if parent is not None:
+            if kind!="investigation_pilot" or not isinstance(parent,str) or len(parent)!=64:
+                raise ValueError("Invalid linked history query")
+            query+=" AND json_extract(payload, '$.investment_evidence_id')=?"
+            args.append(parent)
         query+=" ORDER BY id DESC LIMIT ?"
         args.append(limit)
         with self.lock:

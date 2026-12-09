@@ -1,0 +1,106 @@
+"""Review and portable decision briefs for recorded guided investigations."""
+from html import escape
+from .evidence import fingerprint
+from .investigation import check_integrity
+
+def valid_pilot(plan,pilot):
+    return (pilot.get("schema")=="insurflow-investigation-pilot-v1"
+            and pilot.get("dataset_id")==plan["dataset_id"]
+            and pilot.get("plan_id")==plan["plan_id"]
+            and pilot.get("investment_evidence_id")==plan["evidence_id"]
+            and pilot.get("evidence_id")==fingerprint({k:v for k,v in pilot.items() if k!="evidence_id"}))
+
+def pilot_refs(pilots):
+    return [{"id":e["id"],"evidence_id":e["result"]["evidence_id"]} for e in sorted(pilots,key=lambda e:e["id"])]
+
+def review(plan,investigation_id,pilots,pilot_id,verdict,note,actor,plan_author):
+    check_integrity(plan)
+    if actor==plan_author or not isinstance(actor,str) or not actor:
+        raise ValueError("Review requires a different authenticated author")
+    if verdict not in ("needs_work","candidate_for_further_review") or not isinstance(note,str) or not 1<=len(note.strip())<=500:
+        raise ValueError("Invalid review decision or note")
+    if pilot_id is not None and (type(pilot_id) is not int or pilot_id<1):
+        raise ValueError("Invalid pilot ID")
+    if len(pilots)>=100 or any(not valid_pilot(plan,e["result"]) for e in pilots):
+        raise ValueError("Incomplete or invalid linked pilot history")
+    if any(e.get("actor")==actor for e in pilots):
+        raise ValueError("Reviewer must not have authored the underlying pilot evidence")
+    selected=next((e for e in pilots if e["id"]==pilot_id),None)
+    if pilot_id is not None and selected is None:
+        raise ValueError("Pilot belongs to a different investigation or dataset")
+    if verdict=="candidate_for_further_review" and (
+        plan["strategy"]=="roster_only" or plan["status"]!="planning_checks_met" or not selected
+        or any(e["result"]["decision_status"]!="candidate_for_further_review" for e in pilots)):
+        raise ValueError("Unmet or conflicting planning or pilot checks cannot be cleared")
+    result={"schema":"insurflow-investigation-review-v1","dataset_id":plan["dataset_id"],
+            "plan_id":plan["plan_id"],"investment_evidence_id":plan["evidence_id"],"investigation_id":investigation_id,
+            "reason":plan["reason"],"option":plan["option"],"pilot_id":pilot_id,
+            "pilot_evidence_id":selected["result"]["evidence_id"] if selected else None,
+            "pilot_refs":pilot_refs(pilots),"status":verdict,"reviewer":actor,"note":note.strip(),
+            "limitations":["Review is of recorded synthetic evidence only. No deployment authorised.",
+                           "A subsequent pilot record makes this review historical until the expanded evidence is reviewed."]}
+    result["evidence_id"]=fingerprint(result)
+    return result
+
+def bundle(plan,investigation_id,pilots,reviews,author=None):
+    check_integrity(plan)
+    if len(pilots)>=100 or len(reviews)>=100:
+        raise ValueError("Linked history exceeds review limit; no complete brief can be produced")
+    if any(not valid_pilot(plan,e["result"]) for e in pilots):
+        raise ValueError("Invalid pilot evidence")
+    for e in reviews:
+        r=e["result"]
+        if (r.get("schema")!="insurflow-investigation-review-v1" or r.get("dataset_id")!=plan["dataset_id"]
+            or r.get("plan_id")!=plan["plan_id"] or r.get("investment_evidence_id")!=plan["evidence_id"]
+            or r.get("investigation_id")!=investigation_id
+            or r.get("evidence_id")!=fingerprint({k:v for k,v in r.items() if k!="evidence_id"})):
+            raise ValueError("Invalid review evidence")
+    latest=max(reviews,key=lambda e:e["id"]) if reviews else None
+    current=bool(latest and latest["result"]["pilot_refs"]==pilot_refs(pilots))
+    status="review_pending" if latest is None else "review_outdated" if not current else latest["result"]["status"]
+    result={"schema":"insurflow-decision-record-v1","investigation_id":investigation_id,"dataset_id":plan["dataset_id"],
+            "plan_author":author,"plan":plan,"pilots":pilots,"reviews":reviews,"review_current":current,"status":status,
+            "limitations":["This is a point-in-time export of synthetic research evidence, not authorisation or verified commercial impact.",
+                           "Record fingerprints detect accidental changes; external recipients do not possess the keyed audit secret.",
+                           "Pilot outcomes do not verify annual staffing costs, workforce schedules or actual queue performance."]}
+    result["bundle_id"]=fingerprint(result)
+    return result
+
+def html_brief(b):
+    """Self-contained printable HTML; every interpolated field is escaped."""
+    esc=lambda v:escape(str(v),quote=True)
+    label=lambda v:esc(str(v).replace("_"," "))
+    cash=lambda v:"Not available" if v is None else esc(f"£{v:,.2f}")
+    pct=lambda v:"Not available" if v is None else esc(f"{v*100:.1f}%")
+    p=b["plan"];w=p["workload"]
+    rows=[]
+    for s in p["scenarios"]:
+        for o in s["report"]["options"]:
+            if o["option"]!=p["strategy"]:continue
+            m=o["metrics"];checks=o["checks"]
+            rows.append(f'<tr><td>{label(s["name"])}</td><td>{pct(m["service_level"]["p05"] if m["service_level"] else None)}</td><td>{pct(m["abandonment_rate"]["p95"] if m["abandonment_rate"] else None)}</td><td>{cash(m["annual_cost_change"]["p95"])}</td><td>{sum(v["status"]=="met" for v in checks.values())}/{len(checks)}</td></tr>')
+    failed=[]
+    for s in p["checks"]:
+        for key,value in s["checks"].items():
+            if value["status"]!="met":
+                failed.append(f'<li>{label(s["scenario"])}: {label(key)} ({label(value["status"])})</li>')
+    pilot_rows=[]
+    for entry in b["pilots"]:
+        r=entry["result"]
+        for product,values in r["products"].items():
+            pilot_rows.append(f'<tr><td>#{entry["id"]}</td><td>{label(product)}</td><td>{values["observation_count"]}</td><td>{label(values["evaluation"]["status"])}</td><td>{label(r["decision_status"])}</td></tr>')
+    review_rows=[]
+    for entry in b["reviews"]:
+        r=entry["result"]
+        review_rows.append(f'<article><b>#{entry["id"]} · {esc(r["reviewer"])} · {label(r["status"])}</b><p>{esc(r["note"])}</p><small>{esc(entry["recorded_at"])} · {esc(r["evidence_id"])}</small></article>')
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>InsurFlow | Decision brief</title><style>
+    *{{box-sizing:border-box}}body{{font:15px/1.5 system-ui,sans-serif;color:#1e3548;background:#edf1f4;margin:0}}main{{max-width:1040px;margin:32px auto;background:white;padding:44px}}header{{border-bottom:2px solid #293f53;padding-bottom:18px}}h1{{font:36px Georgia,serif;margin:10px 0}}h2{{font:23px Georgia,serif;margin:28px 0 10px}}small,.note{{color:#536578;overflow-wrap:anywhere}}.eyebrow{{font-size:12px;font-weight:700;letter-spacing:2px;color:#536578}}.verdict{{background:#e8eef3;border-left:4px solid #a77545;padding:16px;margin:20px 0}}table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{border-bottom:1px solid #cbd5df;padding:9px;text-align:left;vertical-align:top}}th{{background:#e8eef3}}article{{border-top:1px solid #cbd5df;padding:10px 0}}ul{{columns:2;padding-left:20px}}li{{break-inside:avoid}}@media(max-width:700px){{main{{padding:20px;margin:0}}ul{{columns:1}}table{{font-size:11px}}th,td{{padding:5px}}}}@media print{{body{{background:white}}main{{margin:0;padding:0}}tr,article{{break-inside:avoid}}}}
+    </style></head><body><main><header><div class="eyebrow">INSURFLOW / INDEPENDENT SYNTHETIC RESEARCH</div><h1>Decision brief</h1><div>Investigation #{b["investigation_id"]} · {label(p["reason"])}</div></header>
+    <div class="verdict"><b>Review state: {label(b["status"])}</b><p>Planning: {label(p["status"])} · Selected strategy: {label(p["strategy"])}</p><p>No deployment authorised.</p></div>
+    <h2>01 / Recorded workload</h2><p>{w["cases"]} affected cases, {w["policies"]} distinct policies and {w["contact_minutes"]/60:.1f} recorded fallback handling hours. Descriptive workload, not estimated savings.</p>
+    <h2>02 / Stress-tested proposal</h2><p>{p["inputs"]["demand"]["contacts"]} assumed daily contacts; {p["inputs"]["annual_shifts"]} representative annual shifts; {p["stress"]:.0%} stress magnitude; {p["runs"]} paired runs per scenario.</p>
+    <table><thead><tr><th>Scenario</th><th>Queue service P05</th><th>Abandonment P95</th><th>Annual cost change P95</th><th>Checks met</th></tr></thead><tbody>{"".join(rows)}</tbody></table>
+    <h2>03 / Unmet or insufficient checks</h2><ul>{"".join(failed) or "<li>All modelled checks met.</li>"}</ul>
+    <h2>04 / Supplied synthetic pilot evidence</h2><table><thead><tr><th>Record</th><th>Product</th><th>Observations</th><th>Outcome</th><th>Decision screen</th></tr></thead><tbody>{"".join(pilot_rows) or '<tr><td colspan="5">No recorded pilot.</td></tr>'}</tbody></table>
+    <h2>05 / Independent account review</h2>{"".join(review_rows) or "<p>No recorded reviewer assessment.</p>"}
+    <h2>06 / Evidence provenance</h2><p class="note">Plan author: {esc(b["plan_author"] or "Unsealed demonstration")}<br>Dataset: {esc(b["dataset_id"])}<br>Plan: {esc(p["evidence_id"])}<br>Bundle: {esc(b["bundle_id"])}</p><p class="note">{esc(" ".join(b["limitations"]))}</p></main></body></html>'''

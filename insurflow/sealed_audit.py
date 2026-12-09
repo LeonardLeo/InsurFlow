@@ -102,10 +102,10 @@ class SealedAudit(AuditStore):
     def record(self,dataset_id,kind,result,actor=None,role=None):
         if not isinstance(actor,str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{2,31}",actor) or role not in ("analyst","reviewer"):
             raise ValueError("Authenticated author required")
-        if kind=="review" and role!="reviewer" or kind!="review" and role!="analyst":
+        if (kind in ("review","investigation_review") and role!="reviewer") or (kind not in ("review","investigation_review") and role!="analyst"):
             raise ValueError("Role cannot record this investigation")
         # Single writer transaction covers chain verification, deduplication and seal.
-        if kind not in ("integration","verification","decision","investment","supplied_pilot","investigation","investigation_pilot","review"):
+        if kind not in ("integration","verification","decision","investment","supplied_pilot","investigation","investigation_pilot","review","investigation_review"):
             raise ValueError("Unknown investigation kind")
         if not isinstance(dataset_id,str) or not re.fullmatch(r"[0-9a-f]{64}",dataset_id):
             raise ValueError("Invalid dataset fingerprint")
@@ -118,7 +118,7 @@ class SealedAudit(AuditStore):
             self.db.execute("BEGIN IMMEDIATE")
             try:
                 head=self._verify()["head_mac"]
-                if kind in ("decision","investment","supplied_pilot","investigation","investigation_pilot","review"):
+                if kind in ("decision","investment","supplied_pilot","investigation","investigation_pilot","review","investigation_review"):
                     existing=self.db.execute("""SELECT i.id,i.recorded_at,s.actor,s.role,s.mac FROM investigations i JOIN evidence_seals s ON i.id=s.entry_id
                         WHERE i.dataset_id=? AND i.kind=? AND i.payload=? ORDER BY i.id LIMIT 1""",(dataset_id,kind,payload)).fetchone()
                     if existing:
@@ -135,8 +135,8 @@ class SealedAudit(AuditStore):
             except BaseException:
                 self.db.rollback()
                 raise
-    def history(self,dataset_id,kind=None,limit=20):
-        if kind not in (None,"integration","verification","decision","investment","supplied_pilot","investigation","investigation_pilot","review") or type(limit) is not int or not 1<=limit<=100:
+    def history(self,dataset_id,kind=None,limit=20,parent=None):
+        if kind not in (None,"integration","verification","decision","investment","supplied_pilot","investigation","investigation_pilot","review","investigation_review") or type(limit) is not int or not 1<=limit<=100:
             raise ValueError("Invalid history query")
         with self.lock:
             self.db.execute("BEGIN")
@@ -147,6 +147,11 @@ class SealedAudit(AuditStore):
                 args=[dataset_id]
                 if kind:
                     query+=" AND i.kind=?";args.append(kind)
+                if parent is not None:
+                    if kind not in ("investigation_pilot","investigation_review") or not isinstance(parent,str) or not re.fullmatch(r"[0-9a-f]{64}",parent):
+                        raise ValueError("Invalid linked history query")
+                    query+=" AND json_extract(i.payload, '$.investment_evidence_id')=?"
+                    args.append(parent)
                 rows=self.db.execute(query+" ORDER BY i.id DESC LIMIT ?",[*args,limit]).fetchall()
                 return [{"id":r[0],"recorded_at":r[1],"dataset_id":r[2],"kind":r[3],"status":r[4],
                          "result":json.loads(r[5]),"actor":r[6],"role":r[7],"mac":r[8]} for r in rows]
