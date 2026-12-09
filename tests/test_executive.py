@@ -34,3 +34,15 @@ class ExecutiveTests(unittest.TestCase):
         html=render_brief(report)
         self.assertIn("&lt;script&gt;",html)
         self.assertNotIn("<script",html)
+
+    def test_table_names_and_keyboard_regions(self):
+        from insurflow.executive import table
+        html=render_brief(self.investment,self.pilot)
+        self.assertEqual(html.count('tabindex="0" role="region"'),4)
+        for title in ("Investment alternatives","Planning decision checks","Supplied pilot cohort outcomes","Recorded model parameters"):
+            self.assertIn('<caption>'+title+'</caption>',html)
+        self.assertIn('scope="row"',html)
+        self.assertIn('scope="col"',html)
+        unsafe=table(["Name"],[["<script>"]],caption='a" <b>')
+        self.assertIn('aria-label="a&quot; &lt;b&gt;"',unsafe)
+        self.assertNotIn("<script>",unsafe)

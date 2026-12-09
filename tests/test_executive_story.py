@@ -31,3 +31,11 @@ class ExecutiveStoryTests(unittest.TestCase):
     def test_scope_and_determinism(self):
         with self.assertRaises(ValueError):build_story(999)
         self.assertEqual(self.story,build_story())
+
+    def test_export_table_semantics(self):
+        html=render_story(self.story)
+        self.assertEqual(html.count('tabindex="0" role="region"'),4)
+        for name in ("Base investment alternatives","Selected proposal under adverse conditions","Roster alternatives evaluated","Constructed pilot verification fixtures"):
+            self.assertIn('<caption>'+name+'</caption>',html)
+        self.assertNotIn("<aside>",html)
+        self.assertIn('scope="row"',html)

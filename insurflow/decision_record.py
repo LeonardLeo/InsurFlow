@@ -3,6 +3,7 @@ from html import escape
 from .evidence import fingerprint
 from .investigation import check_integrity
 from .numerics import PORTABLE,LOGNORMAL_PROFILE
+from .executive import REPORT_TABLE_CSS
 
 def valid_pilot(plan,pilot):
     return (pilot.get("schema")=="insurflow-investigation-pilot-v1"
@@ -122,8 +123,20 @@ def decision_position(b):
     return {"state":"further_review_candidate" if b["status"]=="candidate_for_further_review" and not blockers else "action_required",
             "checks_met":sum(v["status"]=="met" for v in checks),"checks_total":len(checks),"blockers":blockers}
 
+def verify_bundle(b):
+    """Rebuild the recorded projection and reject an altered export."""
+    if not isinstance(b,dict) or b.get("schema")!="insurflow-decision-record-v2":
+        raise ValueError("Invalid decision bundle")
+    try:
+        expected=bundle(b["plan"],b["investigation_id"],b["pilots"],b["reviews"],b["plan_author"],b["sensitivities"])
+    except (KeyError,TypeError) as exc:
+        raise ValueError("Invalid decision bundle fields") from exc
+    if expected!=b:raise ValueError("Decision bundle or fingerprint mismatch")
+    return True
+
 def html_brief(b):
     """Self-contained printable HTML; every interpolated field is escaped."""
+    verify_bundle(b)
     esc=lambda v:escape(str(v),quote=True)
     label=lambda v:esc(str(v).replace("_"," "))
     cash=lambda v:"Not available" if v is None else esc(f"£{v:,.2f}")
@@ -135,9 +148,9 @@ def html_brief(b):
         for o in s["report"]["options"]:
             m=o["metrics"];checks=o["checks"]
             if s["name"]=="base":
-                alternative_rows.append(f'<tr><td>{label(o["option"])}</td><td>{pct(m["service_level"]["p05"] if m["service_level"] else None)}</td><td>{pct(m["abandonment_rate"]["p95"] if m["abandonment_rate"] else None)}</td><td>{cash(m["annual_cost_change"]["p95"])}</td><td>{sum(v["status"]=="met" for v in checks.values())}/{len(checks)}</td></tr>')
+                alternative_rows.append(f'<tr><th scope="row">{label(o["option"])}</th><td>{pct(m["service_level"]["p05"] if m["service_level"] else None)}</td><td>{pct(m["abandonment_rate"]["p95"] if m["abandonment_rate"] else None)}</td><td>{cash(m["annual_cost_change"]["p95"])}</td><td>{sum(v["status"]=="met" for v in checks.values())}/{len(checks)}</td></tr>')
             if o["option"]!=p["strategy"]:continue
-            rows.append(f'<tr><td>{label(s["name"])}</td><td>{pct(m["service_level"]["p05"] if m["service_level"] else None)}</td><td>{pct(m["abandonment_rate"]["p95"] if m["abandonment_rate"] else None)}</td><td>{cash(m["annual_cost_change"]["p95"])}</td><td>{sum(v["status"]=="met" for v in checks.values())}/{len(checks)}</td></tr>')
+            rows.append(f'<tr><th scope="row">{label(s["name"])}</th><td>{pct(m["service_level"]["p05"] if m["service_level"] else None)}</td><td>{pct(m["abandonment_rate"]["p95"] if m["abandonment_rate"] else None)}</td><td>{cash(m["annual_cost_change"]["p95"])}</td><td>{sum(v["status"]=="met" for v in checks.values())}/{len(checks)}</td></tr>')
     failed=[]
     for s in p["checks"]:
         for key,value in s["checks"].items():
@@ -147,27 +160,27 @@ def html_brief(b):
     for entry in b["pilots"]:
         r=entry["result"]
         for product,values in r["products"].items():
-            pilot_rows.append(f'<tr><td>#{entry["id"]}</td><td>{label(product)}</td><td>{values["observation_count"]}</td><td>{label(values["evaluation"]["status"])}</td><td>{label(r["decision_status"])}</td></tr>')
+            pilot_rows.append(f'<tr><th scope="row">#{entry["id"]}</th><td>{label(product)}</td><td>{values["observation_count"]}</td><td>{label(values["evaluation"]["status"])}</td><td>{label(r["decision_status"])}</td></tr>')
     sensitivity_rows=[]
     for entry in b.get("sensitivities",[]):
         r=entry["result"]
-        sensitivity_rows.append(f'<tr><td>#{entry["id"]}</td><td>{label(r["scenario"])}</td><td>{label(r["status"])}</td><td>{sum(len(v["unmet_checks"]) for v in r["variants"])}</td></tr>')
+        sensitivity_rows.append(f'<tr><th scope="row">#{entry["id"]}</th><td>{label(r["scenario"])}</td><td>{label(r["status"])}</td><td>{sum(len(v["unmet_checks"]) for v in r["variants"])}</td></tr>')
     blocker_rows="".join(f"<li>{label(v)}</li>" for v in position["blockers"]) or "<li>No listed gates outstanding; further review only.</li>"
-    cohort_rows="".join(f'<tr><td>{label(k)}</td><td>{v["affected"]}</td><td>{v["digital_starts"]}</td><td>{pct(v["rate"])}</td></tr>' for k,v in w["cohorts"].items())
+    cohort_rows="".join(f'<tr><th scope="row">{label(k)}</th><td>{v["affected"]}</td><td>{v["digital_starts"]}</td><td>{pct(v["rate"])}</td></tr>' for k,v in w["cohorts"].items())
     review_rows=[]
     for entry in b["reviews"]:
         r=entry["result"]
         review_rows.append(f'<article><b>#{entry["id"]} · {esc(r["reviewer"])} · {label(r["status"])}</b><p>{esc(r["note"])}</p><small>{esc(entry["recorded_at"])} · {esc(r["evidence_id"])}</small></article>')
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>InsurFlow | Decision brief</title><style>
-    *{{box-sizing:border-box}}body{{font:15px/1.5 system-ui,sans-serif;color:#392033;background:#f6f3ee;margin:0}}main{{max-width:1040px;margin:32px auto;background:white;padding:44px}}header{{border-bottom:2px solid #512e43;padding-bottom:18px}}h1{{font:36px Georgia,serif;margin:10px 0}}h2{{font:23px Georgia,serif;margin:28px 0 10px}}small,.note{{color:#536578;overflow-wrap:anywhere}}.eyebrow{{font-size:12px;font-weight:700;letter-spacing:2px;color:#536578}}.verdict{{background:#eee7e4;border-left:4px solid #9c502f;padding:16px;margin:20px 0}}.verdict h2{{margin:4px 0 8px}}.brief-table{{overflow-x:auto;max-width:100%}}.brief-table:focus-visible{{outline:3px solid #9c502f}}table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{border-bottom:1px solid #cbd5df;padding:9px;text-align:left;vertical-align:top}}th{{background:#eee7e4}}article{{border-top:1px solid #cbd5df;padding:10px 0}}ul{{columns:2;padding-left:20px}}li{{break-inside:avoid}}@media(max-width:700px){{main{{padding:20px;margin:0}}ul{{columns:1}}table{{font-size:11px}}th,td{{padding:5px}}}}@media print{{body{{background:white}}main{{margin:0;padding:0}}tr,article{{break-inside:avoid}}}}
-    </style></head><body><main><header><div class="eyebrow">INSURFLOW / INDEPENDENT SYNTHETIC RESEARCH</div><h1>Decision brief</h1><div>Investigation #{b["investigation_id"]} · {label(p["reason"])}</div></header>
+    *{{box-sizing:border-box}}body{{font:15px/1.5 system-ui,sans-serif;color:#392033;background:#f6f3ee;margin:0}}main{{max-width:1040px;margin:32px auto;background:white;padding:44px}}header{{border-bottom:2px solid #512e43;padding-bottom:18px}}h1{{font:36px Georgia,serif;margin:10px 0}}h2{{font:23px Georgia,serif;margin:28px 0 10px}}small,.note{{color:#665b60;overflow-wrap:anywhere}}.eyebrow{{font-size:12px;font-weight:700;letter-spacing:2px;color:#665b60}}.verdict{{background:#eee7e4;border-left:4px solid #9c502f;padding:16px;margin:20px 0}}.verdict h2{{margin:4px 0 8px}}.brief-table{{overflow-x:auto;max-width:100%}}.brief-table:focus-visible{{outline:3px solid #9c502f}}table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{border-bottom:1px solid #ded6cf;padding:9px;text-align:left;vertical-align:top}}th{{background:#eee7e4}}article{{border-top:1px solid #ded6cf;padding:10px 0}}ul{{columns:2;padding-left:20px}}li{{break-inside:avoid}}@media(max-width:700px){{main{{padding:20px;margin:0}}ul{{columns:1}}table{{font-size:11px}}th,td{{padding:5px}}}}@media print{{body{{background:white}}main{{margin:0;padding:0}}tr,article{{break-inside:avoid}}}}
+    {REPORT_TABLE_CSS}</style></head><body><main><header><div class="eyebrow">INSURFLOW / INDEPENDENT SYNTHETIC RESEARCH</div><h1>Decision brief</h1><div>Investigation #{b["investigation_id"]} · {label(p["reason"])}</div></header>
     <div class="verdict"><div class="eyebrow">CURRENT DECISION POSITION</div><h2>{label(position["state"])}</h2><b>Review state: {label(b["status"])}</b><p>Planning: {label(p["status"])} · Selected strategy: {label(p["strategy"])} · {position["checks_met"]}/{position["checks_total"]} modelled checks met.</p><p>Outstanding evidence:</p><ul>{blocker_rows}</ul><p>No deployment authorised. This is a synthetic research record, not verified commercial impact.</p></div>
-    <h2>01 / Recorded workload</h2><p>{w["cases"]} affected cases, {w["policies"]} distinct policies and {w["contact_minutes"]/60:.1f} recorded fallback handling hours. Descriptive workload, not estimated savings.</p><div class="brief-table" tabindex="0" role="region" aria-label="Recorded workload by cohort"><table><thead><tr><th>Cohort</th><th>Affected</th><th>Digital starts</th><th>Recorded rate</th></tr></thead><tbody>{cohort_rows}</tbody></table></div>
+    <h2>01 / Recorded workload</h2><p>{w["cases"]} affected cases, {w["policies"]} distinct policies and {w["contact_minutes"]/60:.1f} recorded fallback handling hours. Descriptive workload, not estimated savings.</p><div class="brief-table report-table" tabindex="0" role="region" aria-label="Recorded workload by cohort"><table><caption>Recorded workload by cohort</caption><thead><tr><th scope="col">Cohort</th><th scope="col">Affected</th><th scope="col">Digital starts</th><th scope="col">Recorded rate</th></tr></thead><tbody>{cohort_rows}</tbody></table></div>
     <h2>02 / Stress-tested proposal</h2><p>{p["inputs"]["demand"]["contacts"]} assumed daily contacts; {p["inputs"]["annual_shifts"]} representative annual shifts; {p["stress"]:.0%} stress magnitude; {p["runs"]} paired runs per scenario.</p>
-    <h3>Base alternatives (conditional model)</h3><div class="brief-table" tabindex="0" role="region" aria-label="Base alternatives"><table><thead><tr><th>Option</th><th>Queue service P05</th><th>Abandonment P95</th><th>Annual cost change P95</th><th>Checks met</th></tr></thead><tbody>{"".join(alternative_rows)}</tbody></table></div><h3>Selected strategy under pressure</h3>
-    <div class="brief-table" tabindex="0" role="region" aria-label="Selected strategy stress tests"><table><thead><tr><th>Scenario</th><th>Queue service P05</th><th>Abandonment P95</th><th>Annual cost change P95</th><th>Checks met</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>
+    <h3>Base alternatives (conditional model)</h3><div class="brief-table report-table" tabindex="0" role="region" aria-label="Base alternatives"><table><caption>Base alternatives</caption><thead><tr><th scope="col">Option</th><th scope="col">Queue service P05</th><th scope="col">Abandonment P95</th><th scope="col">Annual cost change P95</th><th scope="col">Checks met</th></tr></thead><tbody>{"".join(alternative_rows)}</tbody></table></div><h3>Selected strategy under pressure</h3>
+    <div class="brief-table report-table" tabindex="0" role="region" aria-label="Selected strategy stress tests"><table><caption>Selected strategy stress tests</caption><thead><tr><th scope="col">Scenario</th><th scope="col">Queue service P05</th><th scope="col">Abandonment P95</th><th scope="col">Annual cost change P95</th><th scope="col">Checks met</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>
     <h2>03 / Unmet or insufficient checks</h2><ul>{"".join(failed) or "<li>All modelled checks met.</li>"}</ul>
-    <h2>04 / Supplied synthetic pilot evidence</h2><div class="brief-table" tabindex="0" role="region" aria-label="Supplied synthetic pilot evidence"><table><thead><tr><th>Record</th><th>Product</th><th>Observations</th><th>Outcome</th><th>Decision screen</th></tr></thead><tbody>{"".join(pilot_rows) or '<tr><td colspan="5">No recorded pilot.</td></tr>'}</tbody></table></div>
-    <h2>05 / Recorded assumption challenges</h2><p>{label(b.get("sensitivity_status","sensitivity_incomplete"))}. Synthetic alternatives do not establish actual outcomes.</p><div class="brief-table" tabindex="0" role="region" aria-label="Recorded assumption challenges"><table><thead><tr><th>Record</th><th>Scenario</th><th>Outcome</th><th>Unmet checks across variants</th></tr></thead><tbody>{"".join(sensitivity_rows) or '<tr><td colspan="4">No recorded sensitivity.</td></tr>'}</tbody></table></div>
+    <h2>04 / Supplied synthetic pilot evidence</h2><div class="brief-table report-table" tabindex="0" role="region" aria-label="Supplied synthetic pilot evidence"><table><caption>Supplied synthetic pilot evidence</caption><thead><tr><th scope="col">Record</th><th scope="col">Product</th><th scope="col">Observations</th><th scope="col">Outcome</th><th scope="col">Decision screen</th></tr></thead><tbody>{"".join(pilot_rows) or '<tr><td colspan="5">No recorded pilot.</td></tr>'}</tbody></table></div>
+    <h2>05 / Recorded assumption challenges</h2><p>{label(b.get("sensitivity_status","sensitivity_incomplete"))}. Synthetic alternatives do not establish actual outcomes.</p><div class="brief-table report-table" tabindex="0" role="region" aria-label="Recorded assumption challenges"><table><caption>Recorded assumption challenges</caption><thead><tr><th scope="col">Record</th><th scope="col">Scenario</th><th scope="col">Outcome</th><th scope="col">Unmet checks across variants</th></tr></thead><tbody>{"".join(sensitivity_rows) or '<tr><td colspan="4">No recorded sensitivity.</td></tr>'}</tbody></table></div>
     <h2>06 / Independent account review</h2>{"".join(review_rows) or "<p>No recorded reviewer assessment.</p>"}
     <h2>07 / Evidence provenance</h2><p class="note">Plan author: {esc(b["plan_author"] or "Unsealed demonstration")}<br>Dataset: {esc(b["dataset_id"])}<br>Plan: {esc(p["evidence_id"])}<br>Bundle: {esc(b["bundle_id"])}</p><p class="note">{esc(" ".join(b["limitations"]))}</p></main></body></html>'''

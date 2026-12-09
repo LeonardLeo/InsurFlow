@@ -162,3 +162,16 @@ class DecisionRecordTests(unittest.TestCase):
             self.assertEqual(row["blockers"],["register_byte_budget"])
             self.assertNotIn("bundle_id",row)
         finally:store.close()
+
+    def test_brief_rejects_tampered_bundle_and_names_tables(self):
+        b=bundle(self.plan,1,[self.harm],[],"analyst")
+        html=html_brief(b)
+        self.assertEqual(html.count('tabindex="0" role="region"'),5)
+        for name in ("Recorded workload by cohort","Base alternatives","Selected strategy stress tests","Supplied synthetic pilot evidence","Recorded assumption challenges"):
+            self.assertIn('<caption>'+name+'</caption>',html)
+        for field,value in (("status","candidate_for_further_review"),("bundle_id","0"*64),("review_current",True)):
+            bad=copy.deepcopy(b);bad[field]=value
+            with self.assertRaises(ValueError):html_brief(bad)
+            if field!="bundle_id":
+                bad["bundle_id"]=fingerprint({k:v for k,v in bad.items() if k!="bundle_id"})
+                with self.assertRaises(ValueError):html_brief(bad)
