@@ -7,14 +7,24 @@ function investigationWorkbench(d){
  const action=(title,fn,secondary=false)=>{const b=node("button",title,secondary?"secondary-action":"action");b.type="button";b.addEventListener("click",fn);return b;};
  const error=(status,e)=>{status.textContent=e.message;status.dataset.state="error";};
  function render(n){
-  stage=n;steps.replaceChildren();names.forEach((name,i)=>{const s=node("div",null,"investigation-step");s.dataset.active=String(i===n);s.append(node("span",String(i+1).padStart(2,"0")),node("strong",name));steps.append(s);});
-  if(n===0)discover();if(n===1)design();if(n===2)challenge();if(n===3)verify();applyRole();
+  stage=n;root.dataset.stage=String(n);steps.replaceChildren();names.forEach((name,i)=>{const s=node("div",null,"investigation-step");s.dataset.active=String(i===n);s.append(node("span",String(i+1).padStart(2,"0")),node("strong",name));steps.append(s);});
+  if(n===0)discover();if(n===1)design();if(n===2)challenge();if(n===3)verify();applyRole();if(root.isConnected){window.scrollTo(0,0);body.querySelector("h2").tabIndex=-1;body.querySelector("h2").focus({preventScroll:true});}
  }
  function discover(){
   heading("Where is the avoidable workload?","Ranked by recorded fallback handling time. This is an investigation priority, not a causal diagnosis.");
-  const grid=node("div",null,"investigation-priorities");
-  for(const item of d.priorities.priorities){
-   const card=node("article",null,"investigation-priority");card.append(node("span","PRIORITY "+item.rank,"eyebrow"),node("h3",label(item.reason)),node("strong",num(item.contact_minutes/60)+" hours"),node("p",num(item.cases)+" cases / "+num(item.policies)+" policies","note"),node("p",item.investigation,"note"),node("p","Support cohort: "+num(item.cohorts.support.affected)+" / "+num(item.cohorts.support.digital_starts)+" digital starts ("+pct(item.cohorts.support.rate)+")","note"));
+  const grid=node("div",null,"investigation-priorities"),items=d.priorities.priorities;
+  const total=items.reduce((a,b)=>a+b.contact_minutes,0),max=Math.max(1,...items.map(x=>x.contact_minutes));
+  const lead=node("section",null,"workload-lead"),leadText=node("div"),leadStats=node("div",null,"workload-lead-stats");
+  leadText.append(node("div","WORKLOAD / OBSERVED SAMPLE","eyebrow"),node("h3","Prioritise the work that is already reaching your teams"),node("p","Ranked by recorded fallback handling, not projected savings.","note"));
+  leadStats.append(node("strong",num(total/60)),node("span","recorded handling hours"),node("small",items.length+" recorded failure categories"));
+  lead.append(leadText,leadStats);body.append(lead);
+  for(const item of items){
+   const card=node("article",null,"investigation-priority"),rank=node("span",String(item.rank).padStart(2,"0"),"priority-rank"),copy=node("div",null,"priority-description"),measure=node("div",null,"priority-measure"),support=node("div",null,"priority-support");
+   copy.append(node("h3",label(item.reason)),node("p",item.investigation,"note"));
+   const bar=node("div",null,"priority-track"),fill=node("span");fill.style.width=(100*item.contact_minutes/max)+"%";bar.append(fill);
+   measure.append(node("strong",num(item.contact_minutes/60)+" h"),bar,node("small",num(item.cases)+" cases / "+num(item.policies)+" policies"));
+   support.append(node("strong",pct(item.cohorts.support.rate)),node("small",num(item.cohorts.support.affected)+" / "+num(item.cohorts.support.digital_starts)+" support digital starts"));
+   card.append(rank,copy,measure,support);
    if(item.model_available)card.append(action("Investigate "+label(item.reason),()=>{selected=item;inputs=JSON.parse(JSON.stringify(d.inputs));inputs.reason=item.reason;chosenStrategy="combined";stressValue=.2;plan=null;recordId=null;pilot=null;render(1);}));
    else card.append(node("p","Instrumentation required","note"));grid.append(card);
   }
@@ -62,17 +72,26 @@ function investigationWorkbench(d){
  }
  function challenge(){
   heading("Challenge the selected strategy","The selected strategy must meet every decision check in every scenario. A failing screen remains visible and can be recorded for further work.");
-  const verdict=node("div",null,"investigation-verdict");verdict.append(node("span","PLANNING SCREEN","eyebrow"),node("h3",label(plan.status)),node("p",label(plan.option)+" / "+label(plan.reason),"note"));body.append(verdict);
-  body.append(table("Compare all four strategies under base conditions",["Strategy","Queue service P05","Abandonment P95","Annual cost change P95"],plan.scenarios[0].report.options.map(o=>[label(o.option),pct(o.metrics.service_level?.p05),pct(o.metrics.abandonment_rate?.p95),moneyExact(o.metrics.annual_cost_change.p95)])));
-  const grid=node("div",null,"investigation-scenarios");
-  for(const s of plan.scenarios){const o=s.report.options.find(x=>x.option===plan.strategy),m=o.metrics,card=node("article",null,"investigation-scenario"),passed=Object.values(o.checks).filter(x=>x.status==="met").length;card.append(node("h3",label(s.name)),node("strong",moneyExact(m.annual_cost_change.p95)),node("p","P95 annual expenditure change","note"),node("p","Queue service P05: "+pct(m.service_level?.p05)),node("p","Abandonment P95: "+pct(m.abandonment_rate?.p95)),node("p",passed+" / "+Object.keys(o.checks).length+" checks met","gate-status"));grid.append(card);}
-  body.append(grid);
+  const verdict=node("div",null,"investigation-verdict decision-lead"),left=node("div"),right=node("div",null,"decision-lead-metrics");
+  const allChecks=plan.checks.flatMap(x=>Object.values(x.checks)),passed=allChecks.filter(x=>x.status==="met").length;
+  left.append(node("span","PLANNING SCREEN","eyebrow"),node("h3",label(plan.status)),node("p",label(plan.option)+" / "+label(plan.reason),"note"),node("p",passed===allChecks.length?"All modelled checks met. Independent verification is still required.":"Do not advance this proposal as a favourable business case. Inspect the failed checks before revising.","decision-advice"));
+  for(const [value,title] of [[passed+" / "+allChecks.length,"checks met"],[allChecks.length-passed,"unmet or insufficient"],[Math.round(plan.stress*100)+"%","stress magnitude"]]){const m=node("div");m.append(node("strong",String(value)),node("small",title));right.append(m);}
+  verdict.append(left,right);body.append(verdict);
+  const alternatives=node("details",null,"guided-alternatives");alternatives.append(node("summary","Compare all four strategies under base conditions"),table("Base-condition comparison",["Strategy","Queue service P05","Abandonment P95","Annual cost change P95"],plan.scenarios[0].report.options.map(o=>[label(o.option),pct(o.metrics.service_level?.p05),pct(o.metrics.abandonment_rate?.p95),moneyExact(o.metrics.annual_cost_change.p95)])));
+  const grid=node("div",null,"investigation-scenarios scenario-comparison");
+  const scenarioHeader=node("div",null,"scenario-header");for(const t of ["Operating condition","Service P05","Abandonment P95","Annual cost P95","Checks met"])scenarioHeader.append(node("span",t));grid.append(scenarioHeader);
+  for(const s of plan.scenarios){const o=s.report.options.find(x=>x.option===plan.strategy),m=o.metrics,card=node("article",null,"investigation-scenario"),passed=Object.values(o.checks).filter(x=>x.status==="met").length;
+   card.append(node("h3",label(s.name)));
+   for(const [value,title] of [[pct(m.service_level?.p05),"Service P05"],[pct(m.abandonment_rate?.p95),"Abandonment P95"],[moneyExact(m.annual_cost_change.p95),"Annual cost change P95"],[passed+" / "+Object.keys(o.checks).length,"Checks met"]]){const cell=node("div",null,"scenario-measure");cell.append(node("small",title),node("strong",value));card.append(cell);}
+   grid.append(card);
+  }
+  body.append(node("h3","Performance under pressure","guided-section-title"),grid,alternatives);
   const [l,s]=fieldSelect("investigation-scenario","Inspect scenario",plan.scenarios.map(x=>[x.name,label(x.name)])),detail=node("div");
   function draw(){const checks=plan.checks.find(x=>x.scenario===s.value).checks,matrix=node("div",null,"workforce-gate-matrix");
   for(const [k,v] of Object.entries(checks)){const card=node("article",null,"workforce-gate"),head=node("div",null,"gate-heading"),values=node("dl"),fmt=k==="cost"?moneyExact:k==="breaks"?num:k.endsWith("_pp")?pp:pct;card.dataset.status=v.status;head.append(node("h4",label(k)),node("span",label(v.status),"gate-status"));for(const [name,value] of [["Calculated bound",v.value],["Required threshold",v.threshold]]){const e=node("div");e.append(node("dt",name),node("dd",value==null?"Not available":fmt(value)));values.append(e);}card.append(head,values);matrix.append(card);}detail.replaceChildren(matrix);}
-  s.addEventListener("change",draw);body.append(l,detail);draw();
+  s.addEventListener("change",draw);const checkDetails=node("details",null,"guided-check-details");checkDetails.append(node("summary","Inspect all decision checks"),l,detail);body.append(checkDetails);draw();
   const status=node("p",null,"note"),record=action("Record investigation",async()=>{record.disabled=true;try{const result=await evidenceRequest("/api/investigation-plan",{inputs:plan.inputs,strategy:plan.strategy,stress:plan.stress,evidence_id:plan.evidence_id});recordId=result.audit.id;if(!d.history.some(v=>v.id===recordId))d.history.unshift({id:recordId,reason:plan.reason,strategy:plan.strategy,status:plan.status});render(3);}catch(e){error(status,e);record.disabled=false;applyRole();}});
-  body.append(record,action("Export planning evidence",()=>exportFile("investigation-"+plan.evidence_id.slice(0,12)+".json",plan.rawEvidence),true),action("Revise design",()=>render(1),true),status,node("p",plan.limitations.join(" "),"note"));
+  const actions=node("div",null,"guided-decision-actions");actions.append(record,action("Export planning evidence",()=>exportFile("investigation-"+plan.evidence_id.slice(0,12)+".json",plan.rawEvidence),true),action("Revise design",()=>render(1),true));body.append(actions,status,node("p",plan.limitations.join(" "),"note"));
  }
  function verify(){
   heading("Verify and preserve the evidence","Recorded investigation #"+recordId+" / "+label(plan.reason)+". Supplied synthetic observations cannot clear failed planning gates.");
