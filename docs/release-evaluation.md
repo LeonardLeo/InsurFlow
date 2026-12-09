@@ -1,4 +1,4 @@
-# Evaluation candidate 0.4.0rc1
+# Evaluation candidate 0.4.0rc2
 
 This is an unmerged development candidate for local synthetic evaluation. No Git tag, GitHub release or PyPI publication is created. A successful build is not release approval.
 
@@ -23,7 +23,7 @@ Create a clean local environment:
 ```sh
 python -m venv .venv
 # Linux/macOS (replace .venv/bin/python with .venv\\Scripts\\python.exe on Windows)
-.venv/bin/python -m pip install --no-deps insurflow-0.4.0rc1-py3-none-any.whl
+.venv/bin/python -m pip install --no-deps insurflow-0.4.0rc2-py3-none-any.whl
 .venv/bin/python -m insurflow.release_evaluation . --verify
 .venv/bin/python -m insurflow.demo --story --output reproduced-story.json --html reproduced-story.html
 .venv/bin/python -m insurflow.workspace --demo --audit-db :memory:
