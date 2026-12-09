@@ -77,7 +77,7 @@ def test_authenticated_workflow():
                 page.get_by_role("button",name="Evaluate supplied pilot").click()
                 expect(page.locator("#investigation-pilot-result")).to_have_attribute("data-state","loaded",timeout=30000)
                 page.get_by_role("button",name="Record investigation pilot").click()
-                expect(page.locator(".investigation-body [role=status]")).to_contain_text("Recorded pilot #",timeout=30000)
+                expect(page.locator("#investigation-pilot-status")).to_contain_text("Recorded pilot #",timeout=30000)
                 navigate(page,"integration")
                 expect(page.get_by_role("heading",name="Active registry snapshot")).to_be_visible()
                 expect(page.locator(".registry-panel")).to_contain_text(revision)

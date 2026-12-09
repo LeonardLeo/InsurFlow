@@ -351,6 +351,20 @@ def test_workspaces(base_url):
             page.get_by_text("Inspect all decision checks",exact=True).click()
             page.get_by_role("button",name="Record investigation",exact=True).click()
             expect(page.get_by_role("heading",name="Verify and preserve the evidence")).to_be_visible(timeout=30000)
+            page.get_by_text("Challenge recorded model assumptions",exact=True).click()
+            page.locator("#plan-sensitivity-scenario").select_option("base" if name=="desktop" else "compound_pressure")
+            page.get_by_role("button",name="Run recorded sensitivity").click()
+            expect(page.locator("#plan-sensitivity-result")).to_have_attribute("data-state","loaded",timeout=60000)
+            with page.expect_download() as sensitivity_download:
+                page.get_by_role("button",name="Export recorded sensitivity").click()
+            sensitivity=json.loads(sensitivity_download.value.path().read_text(encoding="utf-8"))
+            assert sensitivity["report_id"]==fingerprint({k:v for k,v in sensitivity.items() if k!="report_id"})
+            assert sensitivity["investment_evidence_id"]==plan["evidence_id"]
+            assert sensitivity["reference_replayed"] and len(sensitivity["variants"])==6
+            sensitivity_download.value.save_as(str(output/f"{name}-recorded-sensitivity.json"))
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.screenshot(path=str(output/f"{name}-recorded-sensitivity.png"),full_page=True)
+            page.get_by_text("Challenge recorded model assumptions",exact=True).click()
             with page.expect_download() as fixture_download:
                 page.get_by_role("button",name="Download synthetic pilot fixture").click()
             page.locator("#investigation-csv").set_input_files(str(fixture_download.value.path()))
@@ -363,7 +377,7 @@ def test_workspaces(base_url):
             assert pilot["evidence_id"]==fingerprint({k:v for k,v in pilot.items() if k!="evidence_id"})
             pilot_download.value.save_as(str(output/f"{name}-guided-pilot.json"))
             page.get_by_role("button",name="Record investigation pilot").click()
-            expect(page.locator(".investigation-body [role=status]")).to_contain_text("Recorded pilot #",timeout=30000)
+            expect(page.locator("#investigation-pilot-status")).to_contain_text("Recorded pilot #",timeout=30000)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             expect(page.locator(".guided-review-panel")).to_contain_text("1 recorded pilot(s)",timeout=30000)
             with page.expect_download() as decision_download:

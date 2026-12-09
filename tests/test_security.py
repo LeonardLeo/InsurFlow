@@ -322,3 +322,17 @@ class SecureWorkspaceTests(unittest.TestCase):
                 pending.result(30)
         after,_=self.request("/api/audit-integrity",role="viewer")
         self.assertEqual(before["entries"],after["entries"])
+    def test_recorded_sensitivity_permissions(self):
+        from insurflow.connected_workforce import example_inputs
+        x=example_inputs();x["demand"]["contacts"]=36
+        q={"inputs":x,"strategy":"combined","stress":.2}
+        p,_=self.request("/api/investigation-plan",q,role="analyst")
+        saved,_=self.request("/api/investigation-plan",{**q,"evidence_id":p["evidence_id"]},role="analyst",expected=201)
+        req={"investigation_id":saved["audit"]["id"],"scenario":"base"}
+        result,_=self.request("/api/plan-sensitivity",req,role="reviewer")
+        self.assertEqual(result["investment_evidence_id"],p["evidence_id"])
+        self.request("/api/plan-sensitivity",req,role="viewer",expected=403)
+        self.request("/api/plan-sensitivity",req,expected=401)
+        self.request("/api/plan-sensitivity",{**req,"investigation_id":True},role="analyst",expected=422)
+        same,_=self.request("/api/plan-sensitivity",req,role="analyst")
+        self.assertEqual(same,result)
