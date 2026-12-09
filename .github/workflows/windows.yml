@@ -42,8 +42,13 @@ jobs:
           $wheel = (Get-ChildItem dist\*.whl | Select-Object -First 1).FullName
           & $py -m pip install --no-deps $wheel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item insurflow/installed_identity.py (Join-Path $env:RUNNER_TEMP 'installed_identity_check.py')
           Copy-Item tests/installed_smoke.py,tests/installed_source_smoke.py,tests/windows_installed_smoke.py $env:RUNNER_TEMP
           Set-Location $env:RUNNER_TEMP
+          $identity = & $py -I installed_identity_check.py $wheel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $identity | Set-Content -Encoding utf8 installed-identity.json
+          $identity
           foreach ($script in @('installed_smoke.py','installed_source_smoke.py','windows_installed_smoke.py')) {
             & $py -I $script
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -54,6 +59,7 @@ jobs:
         with:
           name: windows-acceptance-${{ matrix.python }}
           path: |
+            ${{ runner.temp }}/installed-identity.json
             ${{ runner.temp }}/installed-source-acceptance.json
             ${{ runner.temp }}/windows-story.json
             ${{ runner.temp }}/windows-story.html
