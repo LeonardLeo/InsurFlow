@@ -48,6 +48,7 @@ jobs:
           insurflow-installed/bin/python -I -m insurflow.evaluation_handoff evaluation --verify
           insurflow-installed/bin/python -I -m insurflow.release_evaluation evaluation --commit "$GITHUB_SHA" --complete
           insurflow-installed/bin/python -I -m insurflow.release_evaluation evaluation --verify
+          insurflow-installed/bin/python -I -m insurflow.evaluation_preflight evaluation
       - uses: actions/upload-artifact@v4
         with:
           name: evaluation-candidate-${{ matrix.python }}

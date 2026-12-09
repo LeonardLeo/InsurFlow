@@ -72,3 +72,17 @@ class ReleaseEvaluationTests(unittest.TestCase):
             with ZipFile(target,"w") as z:
                 for n,v in original.items():z.writestr(n,b"altered CSV" if n=="scenario-A.csv" else v)
             with self.assertRaises(ValueError):verify_handoff(p)
+
+    def test_case_preflight_rejects_inconsistent_replay(self):
+        from insurflow.evaluation_preflight import replay_case
+        from unittest.mock import patch
+        case={"seed":42,"customers":1000,"case_id":"a"*64,"dataset_id":"b"*64,"plan_id":"c"*64}
+        answer={"case_id":case["case_id"]}
+        with patch("insurflow.evaluation_preflight.build_case",return_value=(case,answer)) as replay:
+            result=replay_case("A",case,answer)
+            replay.assert_called_once_with(42)
+            self.assertEqual(result["plan_evidence_id"],case["plan_id"])
+            self.assertIn("42",result["workspace_command"])
+            with self.assertRaises(ValueError):replay_case("B",case,answer)
+            with self.assertRaises(ValueError):replay_case("A",case,{"case_id":"d"*64})
+            with self.assertRaises(ValueError):replay_case("A",{**case,"plan_id":"e"*64},answer)

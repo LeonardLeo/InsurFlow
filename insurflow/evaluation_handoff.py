@@ -69,6 +69,8 @@ Use this same format for both workflows. Do not name the tool in this note. No r
 
 Keep this archive private. Share only participant-kit.zip with participants, and do not include tool identity in the submitted note. There are no observations or frozen participants in this package.
 
+0. From the complete extracted candidate run python -m insurflow.evaluation_preflight . using the candidate interpreter. This replays both fixed case packs; no timings or observations are generated. Start a fresh demo for each assigned seed using its printed command. Confirm dataset and plan evidence identities against the assigned case before timing; stop setup if they differ. Give both conditions equivalent orientation and common precomputed evidence. Keep the assessor references and setup output private.
+
 1. Confirm the baseline workflow, case equivalence, consent, proposed hurdles and prospective sample size. Fill in protocol-configuration.json with coded participants, time budget, equivalent orientation and assistance. The case digests are already populated.
 2. Freeze the prospective configuration using the installed package:
    python -m insurflow.evaluation_protocol freeze protocol-configuration.json protocol.json
