@@ -125,7 +125,7 @@ function workspaceOutline(view,content){
    const task=value.startsWith("group:")?available.find(g=>g[0]===value.slice(6)):null;
    const index=value==="all"||task?-1:Number(value);
    let visible=0;
-   named.forEach((n,i)=>{const show=value==="all"||(task?n.group===task[0]:i===index);n.panel.hidden=!show;if(show)visible++;});
+   named.forEach((n,i)=>{const show=value==="all"||(task?n.group===task[0]:i===index);n.panel.hidden=!show;if(show){visible++;if(typeof n.panel.ensureLoaded==="function")n.panel.ensureLoaded();}});
    for(const b of buttons)b.setAttribute("aria-pressed",String(b.dataset.focus===value));
    title.textContent=task?task[1]:value==="all"?"Complete workspace":named[index]?.title||"Selected panel";
    help.textContent=task?task[2]:value==="all"?"Every analytical panel in this workspace.":"Inspect one panel without losing access to the rest of the workspace.";

@@ -45,7 +45,7 @@ function evidencePanel(reason){
 }
 
 function decisionRegisterPanel(){
- const p=node("section",null,"panel decision-register"),status=node("p","Loading recorded decisions…","note"),out=node("div");
+ const p=node("section",null,"panel decision-register"),status=node("p","Select this task to read recorded decisions.","note"),out=node("div");
  status.setAttribute("role","status");out.id="decision-register-result";
  p.append(node("div","RECORDED EVIDENCE","eyebrow"),node("h2","Recorded decisions"),node("p","Review recent investigation records, unresolved checks and evidence currency. No modelling is performed here.","note"),status,out);
  const actions=node("div",null,"evidence-actions"),refresh=node("button","Refresh decision register","secondary-action"),download=node("button","Export register JSON","secondary-action");
@@ -74,5 +74,5 @@ function decisionRegisterPanel(){
   }catch(e){if(token===sequence){out.dataset.state="error";status.textContent="Unable to load decision register: "+e.message;}}
   finally{if(token===sequence)refresh.disabled=false;}
  }
- refresh.addEventListener("click",update);download.addEventListener("click",()=>{if(report)exportFile("decision-register-"+report.register_id.slice(0,12)+".json",JSON.stringify(report,null,2));});update();return p;
+ refresh.addEventListener("click",update);download.addEventListener("click",()=>{if(report)exportFile("decision-register-"+report.register_id.slice(0,12)+".json",JSON.stringify(report,null,2));});p.ensureLoaded=()=>{if(!report&&!refresh.disabled)update();};return p;
 }

@@ -11,8 +11,9 @@ def project(snapshot,dataset_id):
             continue
         entry=item["entry"];plan=entry["result"]
         try:
-            if entry["dataset_id"]!=dataset_id or plan["dataset_id"]!=dataset_id:
-                raise ValueError("Dataset mismatch")
+            if (entry["dataset_id"]!=dataset_id or plan["dataset_id"]!=dataset_id or
+                entry["status"]!=plan["status"] or entry["id"]!=item["id"]):
+                raise ValueError("Record identity or status mismatch")
             b=bundle(plan,item["id"],item["pilots"],item["reviews"],entry.get("actor"),item["sensitivities"])
             position=decision_position(b)
             latest=max(b["reviews"],key=lambda x:x["id"]) if b["reviews"] else None

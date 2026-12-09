@@ -119,8 +119,10 @@ def test_priority_to_recorded_decision_handoff():
                 base="http://127.0.0.1:"+str(server.server_port)
                 page=browser.new_page(viewport={"width":1440,"height":1000})
                 errors=[];page.on("pageerror",lambda err:errors.append(str(err)))
+                requests=[];page.on("request",lambda req:requests.append(req.url))
                 page.goto(base)
                 expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
+                assert not any("/api/decision-register" in url for url in requests)
                 page.get_by_role("button",name="Review recorded decisions",exact=True).click()
                 expect(page.locator("#workspace-focus")).to_have_value("group:register")
                 expect(page.locator("#decision-register-result")).to_have_attribute("data-state","loaded")
@@ -150,10 +152,19 @@ def test_priority_to_recorded_decision_handoff():
                 expect(page.locator(".register-row")).to_contain_text("pilot missing")
                 fit(page)
                 page.screenshot(path=str(OUT/"enterprise-connected-register.png"),full_page=True)
+                # A real intervening evidence write changes the bundle after the register was loaded.
+                csv=page.request.get(base+f"/api/investigation-template?id={entry['id']}&scenario=harm").text()
+                headers={"Origin":base,"Content-Type":"application/json"}
+                body={"investigation_id":entry["id"],"csv":csv}
+                preview=page.request.post(base+"/api/investigation-pilot",data=body,headers=headers)
+                assert preview.status==200
+                saved=page.request.post(base+"/api/investigation-pilot",data={**body,"evidence_id":preview.json()["evidence_id"]},headers=headers)
+                assert saved.status==201
                 page.get_by_role("button",name=f"Open investigation #{entry['id']}",exact=True).click()
                 expect(page.locator(".investigation-step[aria-current=step]")).to_contain_text("Verify",timeout=30000)
                 expect(page.locator(".investigation-body")).to_contain_text(f"Recorded investigation #{entry['id']}")
                 expect(page.get_by_role("button",name="Download management brief")).to_be_visible()
+                expect(page.locator(".handoff-notice")).to_contain_text("Evidence changed since the register was loaded")
                 page.set_viewport_size({"width":390,"height":844})
                 page.locator("#mobile-workspace").select_option("overview")
                 expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
