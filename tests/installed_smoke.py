@@ -27,3 +27,18 @@ with make_server(customers=100,port=0) as server:
         server.shutdown()
         thread.join()
 print("Installed wheel: assets, HTTP workspace and reproducible demonstration passed.")
+
+# Exercise the child module from the installed wheel, not the checkout.
+from insurflow.isolated_calculations import IsolatedCalculations
+from insurflow.workforce import compare
+from insurflow.connected_workforce import example_inputs
+import json
+x=example_inputs()
+workforce={k:x[k] for k in ("demand","baseline","proposal")}
+workforce["demand"]["contacts"]=20
+workforce["gates"]={"min_service":.8,"max_abandonment":.1,"max_cost_change":0,"max_missed_break_minutes":30}
+runner=IsolatedCalculations(workers=1)
+expected=json.loads(json.dumps(compare(**workforce,runs=20,seed=42),allow_nan=False))
+assert runner.run("workforce",{},[],42,workforce)==expected
+assert runner.stats()["completed"]==1 and runner.stats()["active"]==0
+print("Installed wheel: isolated workforce process and exact report identity passed.")
