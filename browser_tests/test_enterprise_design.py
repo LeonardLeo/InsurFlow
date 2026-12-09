@@ -108,3 +108,59 @@ def test_enterprise_authenticated_viewer_at_narrow_width():
                 page.screenshot(path=str(OUT/"enterprise-320-viewer.png"),full_page=True)
                 browser.close()
         finally:server.shutdown();thread.join()
+
+def test_priority_to_recorded_decision_handoff():
+    OUT.mkdir(exist_ok=True)
+    with make_server(customers=1000,port=0) as server:
+        thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+        try:
+            with sync_playwright() as p:
+                browser=p.chromium.launch()
+                base="http://127.0.0.1:"+str(server.server_port)
+                page=browser.new_page(viewport={"width":1440,"height":1000})
+                errors=[];page.on("pageerror",lambda err:errors.append(str(err)))
+                page.goto(base)
+                expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
+                page.get_by_role("button",name="Review recorded decisions",exact=True).click()
+                expect(page.locator("#workspace-focus")).to_have_value("group:register")
+                expect(page.locator("#decision-register-result")).to_have_attribute("data-state","loaded")
+                expect(page.get_by_text("No investigations have been recorded for this dataset.",exact=True)).to_be_visible()
+                page.locator("#workspace-focus").select_option("group:summary")
+                page.get_by_role("button",name="Plan investigation: address lookup",exact=True).click()
+                expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
+                expect(page.locator(".investigation-step[aria-current=step]")).to_contain_text("Design")
+                expect(page.locator(".investigation-body")).to_contain_text("address lookup")
+                page.get_by_text("Edit model assumptions and teams",exact=True).click()
+                page.get_by_label("Daily contacts",exact=True).fill("40")
+                page.get_by_role("button",name="Run planning and stress tests").click()
+                expect(page.locator(".investigation-step[aria-current=step]")).to_contain_text("Challenge",timeout=60000)
+                page.get_by_role("button",name="Record investigation",exact=True).click()
+                expect(page.locator(".investigation-step[aria-current=step]")).to_contain_text("Verify",timeout=60000)
+                report=page.request.get(base+"/api/decision-register").json()
+                assert report["returned"]==1
+                entry=report["rows"][0]
+                assert entry["reason"]=="address_lookup"
+                assert entry["state"]=="action_required"
+                assert "pilot_missing" in entry["blockers"]
+                page.locator('nav button[data-view="overview"]').click()
+                expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
+                page.get_by_role("button",name="Review recorded decisions",exact=True).click()
+                expect(page.locator("#decision-register-result")).to_have_attribute("data-state","loaded")
+                expect(page.locator(".register-row")).to_have_count(1)
+                expect(page.locator(".register-row")).to_contain_text("pilot missing")
+                fit(page)
+                page.screenshot(path=str(OUT/"enterprise-connected-register.png"),full_page=True)
+                page.get_by_role("button",name=f"Open investigation #{entry['id']}",exact=True).click()
+                expect(page.locator(".investigation-step[aria-current=step]")).to_contain_text("Verify",timeout=30000)
+                expect(page.locator(".investigation-body")).to_contain_text(f"Recorded investigation #{entry['id']}")
+                expect(page.get_by_role("button",name="Download management brief")).to_be_visible()
+                page.set_viewport_size({"width":390,"height":844})
+                page.locator("#mobile-workspace").select_option("overview")
+                expect(page.locator("#status")).to_have_text("Report loaded.",timeout=30000)
+                page.get_by_role("button",name="Review recorded decisions",exact=True).click()
+                expect(page.locator(".register-row")).to_have_count(1)
+                fit(page)
+                page.screenshot(path=str(OUT/"enterprise-connected-register-mobile.png"),full_page=True)
+                assert not errors,errors
+                browser.close()
+        finally:server.shutdown();thread.join()

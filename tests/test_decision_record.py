@@ -61,3 +61,76 @@ class DecisionRecordTests(unittest.TestCase):
         legacy=copy.deepcopy(r);legacy["schema"]="insurflow-investigation-review-v1";legacy.pop("sensitivity_refs")
         legacy["evidence_id"]=fingerprint({k:v for k,v in legacy.items() if k!="evidence_id"})
         self.assertEqual(bundle(self.plan,1,[self.safe],[{**entry,"result":legacy}],"analyst")["status"],"review_outdated")
+
+    def test_register_snapshot_candidate_then_outdated(self):
+        from insurflow.decision_register import project
+        dataset=self.plan["dataset_id"]
+        with self.subTest(mode="sealed"):
+            store=SealedAudit(":memory:",b"k"*32)
+            try:
+                def write(kind,result,actor="analyst"):
+                    return store.record(dataset,kind,result,actor=actor,role=actor)["id"]
+                i=write("investigation",self.plan)
+                def read():
+                    r=project(store.decision_snapshot(dataset),dataset)
+                    self.assertEqual(r["register_id"],fingerprint({k:v for k,v in r.items() if k!="register_id"}))
+                    self.assertEqual(sum(r["counts"].values()),r["returned"])
+                    return r["rows"][0]
+                row=read()
+                self.assertEqual(row["state"],"action_required")
+                self.assertIn("pilot_missing",row["blockers"])
+                self.assertIn("sensitivity_incomplete",row["blockers"])
+                self.assertIn("independent_review_missing",row["blockers"])
+                pid=write("investigation_pilot",self.safe["result"])
+                for e in self.sens:write("investigation_sensitivity",e["result"])
+                pilots=store.history(dataset,"investigation_pilot",parent=self.plan["evidence_id"])
+                sens=store.history(dataset,"investigation_sensitivity",parent=self.plan["evidence_id"])
+                r=review(self.plan,i,pilots,pid,"candidate_for_further_review","Synthetic review only.","reviewer","analyst",sens)
+                write("investigation_review",r,"reviewer")
+                row=read()
+                self.assertEqual(row["state"],"further_review_candidate")
+                self.assertFalse(row["blockers"])
+                self.assertEqual(row["bundle_id"],bundle(self.plan,i,pilots,store.history(dataset,"investigation_review",parent=self.plan["evidence_id"]),"analyst",sens)["bundle_id"])
+                write("investigation_pilot",self.harm["result"])
+                row=read()
+                self.assertEqual(row["state"],"action_required")
+                self.assertIn("review_outdated",row["blockers"])
+                self.assertIn("pilot_checks_unmet",row["blockers"])
+                self.assertFalse(row["review_current"])
+            finally:store.close()
+
+    def test_register_scope_order_and_unavailable_history(self):
+        from insurflow.decision_register import project
+        dataset=self.plan["dataset_id"]
+        store=AuditStore()
+        try:
+            i=store.record(dataset,"investigation",self.plan)["id"]
+            store.record("b"*64,"investigation",self.plan)
+            bad=copy.deepcopy(self.plan);bad["status"]="invalid"
+            j=store.record(dataset,"investigation",bad)["id"]
+            r=project(store.decision_snapshot(dataset,1),dataset)
+            self.assertEqual(r["total_recorded"],2)
+            self.assertTrue(r["truncated"])
+            self.assertEqual(r["returned"],1)
+            self.assertEqual(r["rows"][0]["id"],j)
+            self.assertEqual(r["rows"][0]["state"],"evidence_unavailable")
+            # A hundred linked records cannot be silently truncated into a decision.
+            for n in range(100):
+                store.record(dataset,"investigation_pilot",{"status":"review","investment_evidence_id":self.plan["evidence_id"],"index":n})
+            r=project(store.decision_snapshot(dataset,10),dataset)
+            self.assertEqual([v["id"] for v in r["rows"]],[j,i])
+            self.assertTrue(all(v["state"]=="evidence_unavailable" for v in r["rows"]))
+            self.assertTrue(all("linked_history_limit" in v["blockers"] for v in r["rows"]))
+            self.assertEqual(project(store.decision_snapshot("c"*64),"c"*64)["rows"],[])
+            for limit in (0,11,True):
+                with self.assertRaises(ValueError):store.decision_snapshot(dataset,limit)
+        finally:store.close()
+
+    def test_register_sealed_tamper_blocks(self):
+        from insurflow.sealed_audit import AuditIntegrityError
+        store=SealedAudit(":memory:",b"k"*32)
+        try:
+            store.record(self.plan["dataset_id"],"investigation",self.plan,actor="analyst",role="analyst")
+            with store.db:store.db.execute("UPDATE investigations SET status='changed'")
+            with self.assertRaises(AuditIntegrityError):store.decision_snapshot(self.plan["dataset_id"])
+        finally:store.close()

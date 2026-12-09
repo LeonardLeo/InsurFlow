@@ -210,3 +210,5 @@ Run `python -m insurflow.workspace --demo --isolated-calculations --calculation-
 ### Enterprise decision desk
 
 The [enterprise workspace](docs/enterprise-design.md) distinguishes recorded synthetic observations, modelling scenarios, financial projections and governance evidence. The operating review includes explicit rate denominators and routes into the existing guided investigation. The planning form groups assumptions and keeps a live summary visible before a calculation is requested.
+
+The [management decision register](docs/decision-register.md) summarises recorded guided investigations and outstanding evidence gates without rerunning models. The operating review can also carry an exact supported problem directly into guided planning.

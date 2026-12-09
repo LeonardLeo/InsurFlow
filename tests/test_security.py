@@ -290,9 +290,18 @@ class SecureWorkspaceTests(unittest.TestCase):
         b,_=self.request(path,role="viewer")
         self.assertEqual(b["status"],"candidate_for_further_review")
         self.assertEqual(b["bundle_id"],fingerprint({k:v for k,v in b.items() if k!="bundle_id"}))
+        reg,_=self.request("/api/decision-register",role="viewer")
+        row=next(v for v in reg["rows"] if v["id"]==i)
+        self.assertEqual(row["bundle_id"],b["bundle_id"])
+        self.assertEqual(row["state"],"further_review_candidate")
         record_pilot("harm")
         b,_=self.request(path,role="viewer")
         self.assertEqual(b["status"],"review_outdated")
+        reg,_=self.request("/api/decision-register",role="viewer")
+        row=next(v for v in reg["rows"] if v["id"]==i)
+        self.assertEqual(row["bundle_id"],b["bundle_id"])
+        self.assertIn("review_outdated",row["blockers"])
+        self.assertIn("pilot_checks_unmet",row["blockers"])
         self.request("/api/investigation-review",review,role="reviewer",expected=422)
         review["expected_bundle_id"]=b["bundle_id"]
         r,_=self.request("/api/investigation-review",{**review,"verdict":"needs_work"},role="reviewer",expected=201)
@@ -368,3 +377,12 @@ class SecureWorkspaceTests(unittest.TestCase):
         saved,_=self.request("/api/investigation-plan",{**q,"evidence_id":p["evidence_id"]},role="analyst",expected=201)
         r,_=self.request("/api/investigation?id="+str(saved["audit"]["id"]),role="viewer")
         self.assertEqual(r["plan"],p)
+
+    def test_decision_register_permissions_and_bounds(self):
+        self.request("/api/decision-register",expected=401)
+        for query in ("?limit=0","?limit=11","?limit=1&limit=2","?unexpected=1","?limit="):
+            self.request("/api/decision-register"+query,role="viewer",expected=422)
+        r,_=self.request("/api/decision-register?limit=1",role="viewer")
+        self.assertLessEqual(r["returned"],1)
+        self.assertTrue(r["sealed"])
+        self.assertEqual(sum(r["counts"].values()),r["returned"])
