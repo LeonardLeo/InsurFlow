@@ -224,3 +224,12 @@ class SecureWorkspaceTests(unittest.TestCase):
         c,_=self.request("/api/audit-checkpoint?entries="+str(r["entries"])+"&head_mac="+r["head_mac"],role="viewer")
         self.assertEqual(c["status"],"checkpoint_matched")
         self.request("/api/audit-checkpoint?entries=-1&head_mac="+r["head_mac"],role="viewer",expected=422)
+    def test_workforce_role_boundary(self):
+        from test_workforce import fixture
+        f=fixture()
+        f["demand"]["contacts"]=20
+        self.request("/api/workforce",f,expected=401)
+        self.request("/api/workforce",f,role="viewer",expected=403)
+        for role in ("analyst","reviewer"):
+            r,_=self.request("/api/workforce",f,role=role)
+            self.assertEqual(r["runs"],20)

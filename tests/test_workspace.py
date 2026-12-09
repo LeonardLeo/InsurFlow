@@ -333,3 +333,15 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(r["recorded_receipts_pence"],original["recorded_receipts_pence"])
         self.assertEqual(r["excess_recorded_receipts_pence"],r["recorded_receipts_pence"])
         self.assertEqual(self.read("/api/rebilling?policy_id="+p),original)
+    def test_workforce_api_and_fingerprint(self):
+        from test_workforce import fixture
+        from insurflow.evidence import fingerprint
+        f=fixture()
+        f["demand"]["contacts"]=60
+        r=self.post("/api/workforce",f,expected=200)
+        self.assertEqual(r["runs"],20)
+        self.assertEqual(r["report_id"],fingerprint({k:v for k,v in r.items() if k!="report_id"}))
+        self.assertEqual(r["options"]["proposal"]["overall"]["offered"]["mean"],60)
+        with self.assertRaises(HTTPError) as err:
+            self.post("/api/workforce",{**f,"proposal":[]},expected=200)
+        self.assertEqual(err.exception.code,422)

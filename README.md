@@ -143,3 +143,7 @@ python -m insurflow.benchmark --customers 1000 10000 --workers 4 --repeats 4 --o
 ```
 
 The benchmark measures workspace startup and concurrent read latency, and checks every response against the corresponding initial response digest. It is a local synthetic workload, not a production SLA. Expensive modelling and authenticated writes are outside this benchmark.
+
+## Intraday roster experiments
+
+Capacity planning includes a paired roster workbench alongside the original fixed-headcount model. Configure home, motor and flexible teams, shift start and end times, scheduled breaks, demand mix and handling assumptions. Compare the same generated contacts across both rosters. The report includes half-hour service, skill-level results, paid time, missed breaks, overtime, cost uncertainty and decision checks. Export the original fingerprinted JSON for reproducibility. This is a fictional operating-day experiment, not a workforce forecast or staffing instruction. See [intraday workforce methodology](docs/workforce.md).
