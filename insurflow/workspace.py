@@ -41,6 +41,7 @@ from .portfolio import joint_experiment
 from .scenario import Intervention
 from .ledger import summary as ledger_report
 from .market_population import PROFILE, MAX_CUSTOMERS, generate_population, generate_servicing, population_summary
+from .market_history import report as market_history_report
 from .linked import generate_linked, service_summary, policy_detail
 from .verification import simulate_pilot
 from .audit import AuditStore, dataset_identity
@@ -369,6 +370,16 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
             status=200
             if u.path=="/api/overview":
                 payload=overview
+            elif u.path=="/api/market-history":
+                if not market or u.query:
+                    status,payload=422,{"error":"Select a generated market population without query parameters"}
+                else:
+                    try:
+                        payload=calculations.calculate("market-history",{},lambda _:market_history_report(imported,seed=seed))
+                    except CalculationBusy as exc:
+                        status,payload=503,{"error":str(exc)}
+                    except ValueError as exc:
+                        status,payload=422,{"error":str(exc)}
             elif u.path=="/api/priorities":
                 payload={**priority_report,"dataset_id":dataset_id}
             elif u.path=="/api/evidence":

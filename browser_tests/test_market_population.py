@@ -19,6 +19,8 @@ def test_market_population_dashboard():
                     errors = []
                     page.on("pageerror", lambda e: errors.append(str(e)))
                     base = f"http://127.0.0.1:{server.server_port}"
+                    history_requests=[]
+                    page.on("request",lambda r:history_requests.append(r.url) if "/api/market-history" in r.url else None)
                     page.goto(base)
                     expect(page.locator("#status")).to_have_text("Report loaded.",timeout=60000)
                     data = page.request.get(base+"/api/overview").json()["population"]
@@ -29,6 +31,17 @@ def test_market_population_dashboard():
                     expect(page.locator(".operating-metrics")).to_contain_text("historical premium anchors only")
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     page.screenshot(path=str(out/f"market-75000-{width}.png"),full_page=True)
+                    assert not history_requests
+                    page.locator("#workspace-focus").select_option("group:history")
+                    panel=page.locator(".market-history")
+                    expect(panel.get_by_role("status")).to_contain_text("dated financial rows",timeout=120000)
+                    h=page.request.get(base+"/api/market-history",timeout=120000).json()
+                    expect(panel).to_contain_text(f'{h["totals"]["charges"]:,}')
+                    expect(panel).to_contain_text(f'{h["totals"]["settled"]:,}')
+                    expect(panel).to_contain_text("Later receipts and claim outcomes are invented")
+                    assert len(history_requests)==1
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    page.screenshot(path=str(out/f"market-history-75000-{width}.png"),full_page=True)
                     assert not errors, errors
                     page.close()
                 browser.close()

@@ -5,9 +5,9 @@ import json
 from .model import Event
 from .diagnosis import synthetic_records, diagnose, REASONS
 from .discovery import discover
-from .scenario import Intervention, experiment
+from .scenario import Intervention, prepare, TrialPopulation, experiment_prepared
 
-def evaluate(records, reason, config=Intervention(), runs=100, seed=42):
+def prepare_decision(records, reason):
     if reason not in REASONS or reason == "unknown":
         raise ValueError("Choose a known recorded failure category")
     records = list(records)
@@ -21,9 +21,13 @@ def evaluate(records, reason, config=Intervention(), runs=100, seed=42):
     eligible = {case for case,label in first_failure.items() if label == reason} & web
     if not eligible:
         raise ValueError("No eligible cases for this intervention")
+    return discover(events), diagnosis, eligible, TrialPopulation(prepare(events, eligible))
+
+def evaluate(records, reason, config=Intervention(), runs=100, seed=42):
+    discovery, diagnosis, eligible, population = prepare_decision(records, reason)
     return {"target":reason,"eligible_cases":len(eligible),
-            "discovery":discover(events),"diagnosis":diagnosis,
-            "scenario":experiment(events,config,runs,seed,eligible_case_ids=eligible),
+            "discovery":discovery,"diagnosis":diagnosis,
+            "scenario":experiment_prepared(population,config,runs,seed),
             "limitations":"Recorded reasons do not prove causation. Intervention effectiveness is assumed, not measured."}
 
 def main():

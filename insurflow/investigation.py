@@ -3,7 +3,7 @@ from copy import deepcopy
 import csv
 import io
 import math
-from .connected_workforce import experiment,example_inputs
+from .connected_workforce import experiment,example_inputs,prepare_population
 from .numerics import LEGACY,PORTABLE,arrival_engine
 from .evidence import fingerprint,priorities
 from .investment_evidence import parse_observations
@@ -21,7 +21,8 @@ def build(book,records,inputs,strategy,stress=.2,runs=20,seed=42,*,numerical_pro
         raise ValueError("Invalid investigation inputs")
     records=list(records)
     inputs=deepcopy(inputs)
-    base=experiment(book,records,**inputs,runs=runs,seed=seed,numerical_profile=numerical_profile)
+    prepared=prepare_population(book,records,inputs["reason"])
+    base=experiment(book,records,**inputs,runs=runs,seed=seed,numerical_profile=numerical_profile,_prepared=prepared)
     workload=next((p for p in priorities(book,records)["priorities"] if p["reason"]==inputs["reason"]),None)
     if workload is None:
         raise ValueError("No recorded workload for this reason")
@@ -45,7 +46,7 @@ def build(book,records,inputs,strategy,stress=.2,runs=20,seed=42,*,numerical_pro
         raise ValueError("Stress scenario exceeds model limits; reduce baseline assumptions or stress")
     scenarios=[]
     for name,x in (("base",inputs),("demand_pressure",demand),("technology_underperformance",tech),("compound_pressure",compound)):
-        r=base if name=="base" else experiment(book,records,**x,runs=runs,seed=seed,numerical_profile=numerical_profile)
+        r=base if name=="base" else experiment(book,records,**x,runs=runs,seed=seed,numerical_profile=numerical_profile,_prepared=prepared)
         scenarios.append({"name":name,"report":r})
     checks=[{"scenario":s["name"],"checks":next(o["checks"] for o in s["report"]["options"] if o["option"]==strategy)} for s in scenarios]
     passed=all(v["status"]=="met" for s in checks for v in s["checks"].values())

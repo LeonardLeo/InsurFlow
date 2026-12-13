@@ -3,9 +3,9 @@ from dataclasses import replace
 import argparse
 import json
 import math
-from .decision import evaluate
+from .decision import prepare_decision
 from .diagnosis import synthetic_records, REASONS
-from .scenario import Intervention
+from .scenario import Intervention, experiment_prepared
 
 def illustrative_options():
     return {
@@ -36,23 +36,23 @@ def compare_options(records, reason, options, runs=100, seed=42,
         raise ValueError("All options must use the same hourly cost")
     baseline = Intervention(reach=0, support_reach=0, investment=0, monthly_cost=0,
                             monthly_cases=next(iter(volumes)), hourly_cost=next(iter(rates)))
-    records = list(records)
+    _, _, eligible, population = prepare_decision(records, reason)
     results = []
     for name, config in {"no_change": baseline, **options}.items():
-        report = evaluate(records, reason, config, runs, seed)
-        groups = report["scenario"]["results"]
+        scenario = experiment_prepared(population, config, runs, seed)
+        groups = scenario["results"]
         outcomes = {g: groups[g]["resolution_change_pp"] for g in ("all","support","other")}
         # Missing cohort evidence is not treated as a passed safeguard.
         guard = ("insufficient_evidence" if any(v is None for v in outcomes.values())
                  else "review_required" if any(v["p05"] < -max_resolution_loss_pp for v in outcomes.values())
                  else "within_assumed_limit")
         value = groups["all"]["first_year_capacity_less_costs"]
-        results.append({"option":name,"eligible_cases":report["eligible_cases"],
+        results.append({"option":name,"eligible_cases":len(eligible),
                         "value":value,"avoided_contacts":groups["all"]["avoided_contacts"],
                         "hours_released":groups["all"]["hours_released"],
                         "resolution_change_pp":outcomes,"guardrail":guard,
                         "downside_capacity_value":value["p05"] < 0,
-                        "assumptions":report["scenario"]["assumptions"]})
+                        "assumptions":scenario["assumptions"]})
     return {"reason":reason,"runs":runs,"seed":seed,
             "max_resolution_loss_pp":max_resolution_loss_pp,"options":results,
             "limitations":"Illustrative assumptions, not measured intervention effects. Shared seeds pair random draws across options. Guardrails are screening rules, not regulatory approval. Capacity value is not cash savings. No automatic recommendation."}

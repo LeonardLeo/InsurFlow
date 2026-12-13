@@ -42,29 +42,59 @@ def prepare(events, eligible_case_ids=None):
     return rows
 
 
+class TrialPopulation:
+    """Prepared counts and positions; retain the original paired random stream."""
+    def __init__(self, rows):
+        self.counts = {'all': [0, 0], 'support': [0, 0], 'other': [0, 0]}
+        self.eligible = []
+        for index, (support, fallback, resolved, minutes, contact) in enumerate(rows):
+            for group in ('all', 'support' if support else 'other'):
+                self.counts[group][0] += 1
+                self.counts[group][1] += int(resolved)
+            if fallback:
+                self.eligible.append((index, support, resolved, contact))
+
+    def run(self, config, seed):
+        rng = random.Random(seed)
+        draw = rng.random
+        groups = {g: [n, 0, 0, resolved, 0] for g, (n, resolved) in self.counts.items()}
+        attempted_count = 0
+        previous = -1
+        for index, support, resolved, contact in self.eligible:
+            # Advance the original three-draw stream for every intervening case.
+            # Trailing draws have no observable effect: each trial owns its RNG.
+            for _ in range(3 * (index - previous - 1)):
+                draw()
+            u, v, w = draw(), draw(), draw()
+            previous = index
+            attempted = u < (config.support_reach if support else config.reach)
+            if not attempted:
+                continue
+            attempted_count += 1
+            avoided = v < config.success
+            lost = avoided and resolved and w < config.extra_failure_risk
+            saved = (contact if avoided else 0) - config.review_minutes
+            for g in ('all', 'support' if support else 'other'):
+                a = groups[g]
+                a[1] += int(avoided)
+                a[2] += saved
+                a[4] += int(lost)
+        out = {}
+        for g,(n,avoided,saved,resolved,lost) in groups.items():
+            out[g]={'cases':n,'avoided_contacts':avoided,'hours_released':saved/60,'baseline_resolution':resolved/n if n else None,'scenario_resolution':(resolved-lost)/n if n else None,'resolution_change_pp':-100*lost/n if n else None}
+        a=out['all']; scale=config.monthly_cases/a['cases']; value=a['hours_released']*scale*config.hourly_cost*12
+        a['annual_capacity_value']=value
+        a['first_year_capacity_less_costs']=value-config.investment-config.monthly_cost*12
+        return out, attempted_count
+
+
 def trial(rows, config, seed):
-    rng=random.Random(seed); groups={'all':[0]*5,'support':[0]*5,'other':[0]*5}
-    for support,fallback,resolved,minutes,contact in rows:
-        u,v,w=(rng.random() for _ in range(3))
-        attempted=fallback and u < (config.support_reach if support else config.reach)
-        avoided=attempted and v < config.success
-        lost=avoided and resolved and w < config.extra_failure_risk
-        # All attempts incur review work. Only successful diversions remove contact work.
-        saved=(contact if avoided else 0)-(config.review_minutes if attempted else 0)
-        for g in ('all','support' if support else 'other'):
-            a=groups[g]; a[0]+=1; a[1]+=int(avoided); a[2]+=saved; a[3]+=int(resolved); a[4]+=int(lost)
-    out={}
-    for g,(n,avoided,saved,resolved,lost) in groups.items():
-        out[g]={'cases':n,'avoided_contacts':avoided,'hours_released':saved/60,'baseline_resolution':resolved/n if n else None,'scenario_resolution':(resolved-lost)/n if n else None,'resolution_change_pp':-100*lost/n if n else None}
-    a=out['all']; scale=config.monthly_cases/a['cases']; value=a['hours_released']*scale*config.hourly_cost*12
-    a['annual_capacity_value']=value
-    a['first_year_capacity_less_costs']=value-config.investment-config.monthly_cost*12
-    return out
+    return TrialPopulation(rows).run(config, seed)[0]
 
 
-def experiment(events, config=Intervention(), runs=100, seed=42, eligible_case_ids=None):
+def experiment_prepared(population, config, runs, seed):
     if not isinstance(runs,int) or not 1 <= runs <= 1000: raise ValueError('runs must be 1..1000')
-    rows=prepare(events, eligible_case_ids); results=[trial(rows,config,seed+i) for i in range(runs)]
+    results=[population.run(config,seed+i)[0] for i in range(runs)]
     summary={}
     for g in results[0]:
         summary[g]={}
@@ -72,3 +102,7 @@ def experiment(events, config=Intervention(), runs=100, seed=42, eligible_case_i
             values=sorted(r[g][k] for r in results if r[g][k] is not None)
             summary[g][k]= {'mean':mean(values),'p05':values[int(.05*(len(values)-1))],'p95':values[int(.95*(len(values)-1))]} if values else None
     return {'assumptions':asdict(config),'runs':runs,'seed':seed,'results':summary,'limitations':'Conditional simulation on fixed synthetic cases. Ranges reflect random intervention outcomes only, not real-world uncertainty. Capacity is not cash savings.'}
+
+def experiment(events, config=Intervention(), runs=100, seed=42, eligible_case_ids=None):
+    if not isinstance(runs,int) or not 1 <= runs <= 1000: raise ValueError('runs must be 1..1000')
+    return experiment_prepared(TrialPopulation(prepare(events, eligible_case_ids)), config, runs, seed)

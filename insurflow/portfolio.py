@@ -5,7 +5,7 @@ import math
 import random
 from .model import Event
 from .diagnosis import diagnose, REASONS
-from .scenario import prepare, trial
+from .scenario import prepare, TrialPopulation
 from .options import illustrative_options
 from .staffing import Demand, arrivals, simulate, percentile
 
@@ -37,7 +37,7 @@ def joint_experiment(records, reason, demand=Demand(), current_agents=10,
     eligible &= contact_cases
     if not contact_cases or not eligible:
         raise ValueError("No eligible servicing contacts")
-    rows=prepare(events,eligible)
+    population=TrialPopulation(prepare(events,eligible))
     config=intervention or illustrative_options()["digital_repair"]
     if config.investment>10_000_000 or config.monthly_cost>1_000_000 or config.review_minutes>120:
         raise ValueError("Intervention cost or review time exceeds prototype limits")
@@ -45,7 +45,7 @@ def joint_experiment(records, reason, demand=Demand(), current_agents=10,
              ("digital_only",current_agents,True),("combined",alternative_agents,True)]
     samples={name:[] for name,_,_ in configs}
     for i in range(runs):
-        observed=trial(rows,config,seed+i)
+        observed, attempted_count=population.run(config,seed+i)
         avoided=observed["all"]["avoided_contacts"]
         # One recorded phone start or fallback contact per case in the current generator.
         # Transfer this conditional fraction only to the declared servicing share of the queue.
@@ -57,11 +57,8 @@ def joint_experiment(records, reason, demand=Demand(), current_agents=10,
         # Review time is not part of the phone queue; cost it separately, never monetise
         # released handling capacity on top of the staffing expenditure comparison.
         attempted_review=0.0
-        arng=random.Random(seed+i)
-        for support,fallback,_,_,_ in rows:
-            u,v,w=(arng.random() for _ in range(3))
-            if fallback and u<(config.support_reach if support else config.reach):
-                attempted_review+=config.review_minutes
+        for _ in range(attempted_count):
+            attempted_review+=config.review_minutes
         review_cost=(attempted_review/len(contact_cases))*servicing_share*demand.contacts/60*demand.hourly_cost*shifts
         base=simulate(all_events,current_agents,demand)
         for name,agents,digital in configs:

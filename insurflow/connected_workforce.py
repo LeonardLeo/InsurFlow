@@ -5,18 +5,41 @@ import random
 from .linked import validate_linked
 from .diagnosis import REASONS
 from .model import Event
-from .scenario import Intervention,prepare,trial
+from .scenario import Intervention,prepare,TrialPopulation
 from .numerics import LEGACY,PORTABLE,arrival_engine
 from .workforce import SKILLS,demand_from,teams,generate,simulate,summary
 from .audit import dataset_identity
 from .evidence import fingerprint
 
+def _prepare_rows(cases, reason):
+    rows={}; contacts={}; eligible={}
+    for skill in SKILLS:
+        group={k:v for k,v in cases.items() if v[0]["product"]==skill}
+        contacts[skill]=sum(v[0]["channel"]=="phone" or any(e["activity"]=="contact_received" for e in v) for v in group.values())
+        ids={k for k,v in group.items() if any(e["activity"]=="digital_incomplete" and e["failure_reason"]==reason for e in v) and any(e["activity"]=="contact_received" for e in v)}
+        eligible[skill]=len(ids)
+        if not group or not contacts[skill]:
+            raise ValueError("Insufficient linked contact evidence for "+skill)
+        rows[skill]=TrialPopulation(prepare([Event(**{f.name:e[f.name] for f in fields(Event)}) for v in group.values() for e in v],ids))
+    if not sum(eligible.values()):
+        raise ValueError("No eligible linked fallback cases")
+    return rows, contacts, eligible
+
+def prepare_population(book, records, reason):
+    """Build a private context for one fixed-source multi-scenario investigation."""
+    cases = validate_linked(book, records)
+    rows, contacts, eligible = _prepare_rows(cases, reason)
+    return reason, dataset_identity(book, records), rows, contacts, eligible
+
 def experiment(book,records,demand,baseline,proposal,reason,intervention,servicing_share,
-               annual_shifts,gates,runs=20,seed=42,*,numerical_profile=LEGACY,_arrivals=None,_queue_engine=simulate):
+               annual_shifts,gates,runs=20,seed=42,*,numerical_profile=LEGACY,_arrivals=None,_queue_engine=simulate,_prepared=None):
     engine=arrival_engine(numerical_profile)
     _arrivals=engine if _arrivals is None else _arrivals
-    records=list(records)
-    cases=validate_linked(book,records)
+    if _prepared is None:
+        records=list(records)
+        cases=validate_linked(book,records)
+    else:
+        cases=None
     d=demand_from(demand)
     rosters={"baseline":teams(baseline),"proposal":teams(proposal)}
     if reason not in REASONS[:-1]:
@@ -39,17 +62,13 @@ def experiment(book,records,demand,baseline,proposal,reason,intervention,servici
     for k,(lo,hi) in limits.items():
         if type(gates[k]) not in (int,float) or not math.isfinite(gates[k]) or not lo<=gates[k]<=hi:
             raise ValueError("Invalid gate "+k)
-    rows={}; contacts={}; eligible={}
-    for skill in SKILLS:
-        group={k:v for k,v in cases.items() if v[0]["product"]==skill}
-        contacts[skill]=sum(v[0]["channel"]=="phone" or any(e["activity"]=="contact_received" for e in v) for v in group.values())
-        ids={k for k,v in group.items() if any(e["activity"]=="digital_incomplete" and e["failure_reason"]==reason for e in v) and any(e["activity"]=="contact_received" for e in v)}
-        eligible[skill]=len(ids)
-        if not group or not contacts[skill]:
-            raise ValueError("Insufficient linked contact evidence for "+skill)
-        rows[skill]=prepare([Event(**{f.name:e[f.name] for f in fields(Event)}) for v in group.values() for e in v],ids)
-    if not sum(eligible.values()):
-        raise ValueError("No eligible linked fallback cases")
+    if _prepared is None:
+        rows, contacts, eligible = _prepare_rows(cases, reason)
+        identity = dataset_identity(book,records)
+    else:
+        prepared_reason, identity, rows, contacts, eligible = _prepared
+        if prepared_reason != reason:
+            raise ValueError("Prepared case reason differs")
     names=("current","roster_only","digital_only","combined")
     samples={name:[] for name in names}
     transfers=[]
@@ -57,13 +76,8 @@ def experiment(book,records,demand,baseline,proposal,reason,intervention,servici
         observed={}; attempted={}; rates={}
         for j,skill in enumerate(SKILLS):
             s=seed+10000*j+i
-            result=trial(rows[skill],cfg,s)
+            result, attempted[skill]=rows[skill].run(cfg,s)
             observed[skill]=result
-            rng=random.Random(s); n=0
-            for support,fallback,_,_,_ in rows[skill]:
-                u,v,w=(rng.random() for _ in range(3))
-                n+=int(fallback and u<(cfg.support_reach if support else cfg.reach))
-            attempted[skill]=n
             rates[skill]=servicing_share[skill]*result["all"]["avoided_contacts"]/contacts[skill]
         full=_arrivals(d,seed+200000+i)
         rng=random.Random(seed+400000+i)
@@ -112,7 +126,7 @@ def experiment(book,records,demand,baseline,proposal,reason,intervention,servici
                 check(key,key,"p05","max_resolution_loss_pp",True)
         options.append({"option":name,"metrics":m,"checks":checks,
                         "status":"candidate_for_further_review" if all(v["status"]=="met" for v in checks.values()) else "review_required"})
-    report={"schema":"insurflow-connected-workforce-v1","dataset_id":dataset_identity(book,records),
+    report={"schema":"insurflow-connected-workforce-v1","dataset_id":identity,
             "reason":reason,"demand":d,"baseline":baseline,"proposal":proposal,"intervention":asdict(cfg),
             "servicing_share":servicing_share,"annual_shifts":annual_shifts,"gates":gates,"runs":runs,"seed":seed,
             "linked_contact_counts":contacts,"eligible_case_counts":eligible,"transfer_rates":summary(transfers),"options":options,
