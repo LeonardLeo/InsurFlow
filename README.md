@@ -61,6 +61,15 @@ The report contains a reconciliation manifest and cross-department analytics. Im
 
 ## Open the management workspace
 
+For a large-scale, market-informed demonstration (75,000 customer records by default):
+
+```sh
+python -m insurflow.workspace --demo --population-profile uk-market-2024-v1 --audit-db :memory:
+```
+
+Use `--customers 50000` for the minimum large-scale test. See [market population and scaling](docs/market-population.md) for sources, boundaries and verification. The small legacy profile remains available for reproducible fixed tests.
+
+
 ```sh
 python -m insurflow.workspace --demo --customers 1000 --port 8090 --audit-db insurflow-history.sqlite3
 ```

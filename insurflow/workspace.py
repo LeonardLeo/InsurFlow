@@ -39,7 +39,8 @@ from .isolated_calculations import IsolatedCalculations,CalculationDeadline,Calc
 from .http_input import read_object,content_length,request_target,json_content_type
 from .portfolio import joint_experiment
 from .scenario import Intervention
-from .ledger import report as ledger_report
+from .ledger import summary as ledger_report
+from .market_population import PROFILE, MAX_CUSTOMERS, generate_population, generate_servicing, population_summary
 from .linked import generate_linked, service_summary, policy_detail
 from .verification import simulate_pilot
 from .audit import AuditStore, dataset_identity
@@ -51,16 +52,23 @@ from .investment_evidence import build_investment_evidence, assess_supplied_pilo
 
 ASSETS = Path(__file__).with_name("web")
 
-def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None, access=None, calculation_cache=True, *, connection_limit=24, idle_timeout=5, connection_deadline=120, isolated_calculations=False, calculation_workers=2, calculation_deadline=90):
-    if not 100 <= customers <= 10000:
-        raise ValueError("customers must be 100..10000")
-    adapter=source if source is not None else MemorySource(generate_book(customers,seed))
+def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=None, access=None, calculation_cache=True, *, connection_limit=24, idle_timeout=5, connection_deadline=120, isolated_calculations=False, calculation_workers=2, calculation_deadline=90, population_profile="legacy"):
+    if type(customers) is not int or not 100 <= customers <= MAX_CUSTOMERS:
+        raise ValueError("customers must be 100..75000")
+    if population_profile not in ("legacy", PROFILE):
+        raise ValueError("Unknown population profile")
+    if population_profile == PROFILE and source is not None:
+        raise ValueError("Market population profile requires generated source")
+    market = population_profile == PROFILE
+    adapter=source if source is not None else MemorySource(generate_population(customers,seed) if market else generate_book(customers,seed))
     imported,manifest,snapshot=import_snapshot(adapter.get)
     book=imported
-    records=generate_linked(imported,customers,seed)
+    records=generate_servicing(imported,customers,seed) if market else generate_linked(imported,customers,seed)
     dataset_id=dataset_identity(imported,records)
     linked=service_summary(imported,records)
     overview=analyse_book(imported)
+    if market:
+        overview["population"]=population_summary(imported,records)
     contracts=portfolio_projection(imported)
     billing=portfolio_rebilling(imported)
     billing_index={r["policy_id"]:r for r in billing["reports"]}
@@ -602,7 +610,8 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--customers",type=int,default=1000)
+    p.add_argument("--customers",type=int)
+    p.add_argument("--population-profile",choices=("legacy",PROFILE),default="legacy")
     p.add_argument("--seed",type=int,default=42)
     p.add_argument("--port",type=int,default=8090)
     p.add_argument("--connection-limit",type=int,default=24)
@@ -628,7 +637,8 @@ def main():
     if a.snapshot_db:
         with Registry(a.snapshot_db) as registry:
             source=registry.pinned_source()
-    with make_server(a.customers,a.seed,a.port,a.audit_db,source=source,access=access,connection_limit=a.connection_limit,idle_timeout=a.idle_timeout,connection_deadline=a.connection_deadline,isolated_calculations=a.isolated_calculations,calculation_workers=a.calculation_workers,calculation_deadline=a.calculation_deadline) as server:
+    customers=a.customers if a.customers is not None else (MAX_CUSTOMERS if a.population_profile==PROFILE else 1000)
+    with make_server(customers,a.seed,a.port,a.audit_db,source=source,access=access, population_profile=a.population_profile,connection_limit=a.connection_limit,idle_timeout=a.idle_timeout,connection_deadline=a.connection_deadline,isolated_calculations=a.isolated_calculations,calculation_workers=a.calculation_workers,calculation_deadline=a.calculation_deadline) as server:
         print("InsurFlow workspace: http://127.0.0.1:"+str(server.server_port),flush=True)
         server.serve_forever()
 

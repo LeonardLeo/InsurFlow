@@ -130,6 +130,7 @@ function operatingMetrics(d){
  ["Quote conversion",pct(d.quote_conversion.rate),num(d.quote_conversion.count)+" / "+num(d.quote_conversion.eligible)+" quotations"],
  ["Renewal acceptance",pct(d.renewal_acceptance.rate),num(d.renewal_acceptance.count)+" / "+num(d.renewal_acceptance.eligible)+" offers"],
  ["Adjustment referrals",pct(d.adjustment_referrals.rate),num(d.adjustment_referrals.count)+" / "+num(d.adjustment_referrals.eligible)+" adjustments"]];
+ if(d.population){rows.unshift(["Customer records",num(d.population.record_counts.customers),num(d.population.policyholders)+" distinct policyholders"],["Servicing cases",num(d.population.servicing_cases),num(d.population.service_events)+" linked synthetic events"],["Multi-policy customers",num(d.population.multi_policy_customers),"Distinct customers with more than one policy"],["Population profile","2024 market-informed","Fictional book; historical premium anchors only"]);}
  for(const [name,value,denominator] of rows){const m=node("div",null,"metric");m.append(node("span",name),node("strong",value),node("small",denominator,"metric-denominator"));p.append(m);}
  return p;
 }

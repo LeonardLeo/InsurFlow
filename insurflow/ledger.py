@@ -168,3 +168,31 @@ def report(book):
                            "Twelve equal-period instalments with integer-pence reconciliation and simple pro-rata cancellation.",
                            "Only initial source payments are observed synthetic records; subsequent payments are assumed paid.",
                            "No tax, fees, premium finance, refunds or real insurer accounting rules."]}
+
+
+def summary(book, batch_size=1000):
+    """Exact portfolio totals and bounded previews, without retaining all invoice rows."""
+    if type(batch_size) is not int or not 1 <= batch_size <= 2000:
+        raise ValueError("Invalid ledger batch size")
+    validate_book(book)
+    customers = {r["id"]: r for r in book["customers"]}
+    quotes = {r["id"]: r for r in book["quotes"]}
+    related = {k: defaultdict(list) for k in ("payments", "adjustments", "claims", "contacts", "renewals")}
+    for k, index in related.items():
+        for row in book[k]:
+            index[row["policy_id"]].append(row)
+    # Validate each complete policy's projection and sum integer totals.
+    empty = report({k: [] for k in book})
+    result = {"totals": dict(empty["totals"]), "terms": [], "invoices": [], "limitations": empty["limitations"]}
+    for start in range(0, len(book["policies"]), batch_size):
+        policies = book["policies"][start:start+batch_size]
+        batch = {"customers": [customers[k] for k in dict.fromkeys(p["customer_id"] for p in policies)],
+                 "quotes": [quotes[p["quote_id"]] for p in policies], "policies": policies}
+        for k, index in related.items():
+            batch[k] = [r for p in policies for r in index[p["id"]]]
+        projected = report(batch)
+        for k, v in projected["totals"].items():
+            result["totals"][k] += v
+        result["terms"].extend(projected["terms"][:20-len(result["terms"])])
+        result["invoices"].extend(projected["invoices"][:30-len(result["invoices"])])
+    return result

@@ -18,7 +18,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m insurflow.benchmark --customers 1000 10000 --workers 4 --repeats 4 --output performance.json
+      - run: PYTHONPATH=. python tests/market_scale_acceptance.py 50000 > market-50000.json
+      - run: PYTHONPATH=. python tests/market_scale_acceptance.py 75000 > market-75000.json
       - uses: actions/upload-artifact@v4
         with:
           name: performance-evidence
-          path: performance.json
+          path: |
+            performance.json
+            market-50000.json
+            market-75000.json
