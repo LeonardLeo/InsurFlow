@@ -27,3 +27,18 @@ python -m insurflow.evaluation_freeze account candidate preflight.json protocol.
 Replace the placeholders with the independently checked identities. The freeze command binds the complete manifest, wheel, candidate-bound preflight, two case and launch identities, prospective allocation and baseline file digest. Retain the receipt and digest independently before collecting observations. The account command verifies the same original inputs before invoking the V2 period ledger and labels its result with the freeze ID. If anything changes, stop and document the deviation; never regenerate a receipt to conceal a mid-study change. Output files are exclusive-create, not overwritten.
 
 The receipt is not a signature or trusted timestamp; it cannot authenticate a reviewer, validate an actual baseline's quality, establish case equivalence, or prove the study was prospective. The assessor must separately retain evidence of independent collection, actual live workspace identities, approval, eligibility, consent and grading. The original V2 commands remain available for historical inputs; use the bound procedure for a new evaluation. Installed CI exercises only four test codes, zero observations and temporary files, then rejects a changed test baseline. No human study has taken place.
+
+
+## Live workspace identity and cache isolation
+
+Verify both packaged cases on disposable scratch workspaces before timing anyone. Use the candidate interpreter and the preflight workspace command for the assigned case, with an unused loopback port. In another terminal run:
+
+```sh
+python -m insurflow.evaluation_live_check candidate A --port 8090 --expected-commit FULL_COMMIT --expected-wheel-sha256 WHEEL_SHA256 --scratch-preview
+```
+
+Repeat for B on its own scratch workspace using seed 43 (A uses seed 42). The command checks the verified package and case archive, demo mode, dataset identity and empty history, then submits a preview using the fixed portable numerical profile. The returned plan is checked for internal integrity and exact evidence identity, and history must remain empty. The preview is not a recorded decision; it may warm the process-local cache. Close the scratch workspace after the check.
+
+For each timed InsurFlow period, start a fresh demo with the assigned case seed and in-memory history. Run the same command for the assigned case **without** `--scratch-preview`. This makes only GET requests for session and history; it does not calculate the plan. Retain the dataset-only result privately before timing. Confirm the plan evidence identity produced during the task rather than precomputing it on the timed server. Record all setup deviations and stop on a mismatch. Any alternative cache/warm-up policy must be declared prospectively and applied consistently.
+
+These checks validate returned local responses and installed client files, not the identity or integrity of the serving process. The assessor must control the launch, ensure the intended interpreter and wheel are used, and keep both conditions' setup comparable. No real participants or observations are produced by these commands.
