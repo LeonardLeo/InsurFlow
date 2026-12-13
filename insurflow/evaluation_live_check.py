@@ -1,12 +1,13 @@
 """Check a local synthetic case without recording an investigation.
 
-Use preview only on a disposable scratch workspace: it can warm caches.
+Scratch preview starts and closes its own disposable local workspace.
 Neither mode attests the identity of the serving process or performs a study.
 """
 import argparse
 import json
 from http.client import HTTPConnection
 from pathlib import Path
+from threading import Thread
 from zipfile import ZipFile
 
 from .evaluation_handoff import verify_handoff
@@ -72,14 +73,31 @@ def check_workspace(port, case, *, preview=False):
     return result
 
 
+def scratch_preview(case):
+    """Own the server lifecycle; never submit a preview to a caller's port."""
+    from .workspace import make_server
+    with make_server(customers=case["customers"], seed=case["seed"], port=0,
+                     audit_db=":memory:", calculation_cache=False) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            result = check_workspace(server.server_port, case, preview=True)
+        finally:
+            server.shutdown()
+            worker.join()
+    result["scratch_workspace_closed"] = True
+    return result
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("candidate", type=Path)
     p.add_argument("case", choices=("A", "B"))
-    p.add_argument("--port", required=True, type=int)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--port", type=int, help="Dataset-only check of a fresh timed workspace")
     p.add_argument("--expected-commit", required=True)
     p.add_argument("--expected-wheel-sha256", required=True)
-    p.add_argument("--scratch-preview", action="store_true", help="Preview only on a disposable scratch workspace")
+    mode.add_argument("--scratch-preview", action="store_true", help="Create, check and close a disposable workspace")
     a = p.parse_args()
     manifest = json.loads((a.candidate / "evaluation-manifest.json").read_text(encoding="utf-8"))
     if manifest.get("schema") != COMPLETE_SCHEMA:
@@ -92,7 +110,7 @@ def main():
     verify_handoff(a.candidate)
     with ZipFile(a.candidate / "participant-kit.zip") as archive:
         case = json.loads(archive.read(f"case-{a.case}.json"))
-    result = check_workspace(a.port, case, preview=a.scratch_preview)
+    result = scratch_preview(case) if a.scratch_preview else check_workspace(a.port, case)
     result.update(commit=manifest["commit"], wheel_sha256=a.expected_wheel_sha256)
     print(json.dumps(result, indent=2))
 
