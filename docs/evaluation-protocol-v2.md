@@ -31,14 +31,14 @@ The receipt is not a signature or trusted timestamp; it cannot authenticate a re
 
 ## Live workspace identity and cache isolation
 
-Verify both packaged cases on disposable scratch workspaces before timing anyone. Use the candidate interpreter and the preflight workspace command for the assigned case, with an unused loopback port. In another terminal run:
+Verify both packaged cases on disposable scratch workspaces before timing anyone. Use the candidate interpreter; the command creates its own local server on an OS-assigned port with in-memory history and calculation caching disabled. Do not launch or supply an existing workspace for this step. Run:
 
 ```sh
-python -m insurflow.evaluation_live_check candidate A --port 8090 --expected-commit FULL_COMMIT --expected-wheel-sha256 WHEEL_SHA256 --scratch-preview
+python -m insurflow.evaluation_live_check candidate A --expected-commit FULL_COMMIT --expected-wheel-sha256 WHEEL_SHA256 --scratch-preview
 ```
 
-Repeat for B on its own scratch workspace using seed 43 (A uses seed 42). The command checks the verified package and case archive, demo mode, dataset identity and empty history, then submits a preview using the fixed portable numerical profile. The returned plan is checked for internal integrity and exact evidence identity, and history must remain empty. The preview is not a recorded decision; it may warm the process-local cache. Close the scratch workspace after the check.
+Repeat the command with B; the seed and customer count are taken from the verified case. The command checks the verified package and case archive, demo mode, dataset identity and empty history, then submits a preview using the fixed portable numerical profile. The returned plan is checked for internal integrity and exact evidence identity, and history must remain empty. The preview is not a recorded decision. The command owns the scratch server lifecycle and closes it even on failure; it reports successful closure. The CLI rejects a combination of --port and --scratch-preview.
 
-For each timed InsurFlow period, start a fresh demo with the assigned case seed and in-memory history. Run the same command for the assigned case **without** `--scratch-preview`. This makes only GET requests for session and history; it does not calculate the plan. Retain the dataset-only result privately before timing. Confirm the plan evidence identity produced during the task rather than precomputing it on the timed server. Record all setup deviations and stop on a mismatch. Any alternative cache/warm-up policy must be declared prospectively and applied consistently.
+For each timed InsurFlow period, start a fresh demo with the assigned case seed and in-memory history. Run the command for the assigned case with `--port 8090` (or the actual timed workspace port) **instead of** `--scratch-preview`. This makes only GET requests for session and history; it does not calculate the plan. Retain the dataset-only result privately before timing. Confirm the plan evidence identity produced during the task rather than precomputing it on the timed server. Record all setup deviations and stop on a mismatch. Any alternative cache/warm-up policy must be declared prospectively and applied consistently.
 
 These checks validate returned local responses and installed client files, not the identity or integrity of the serving process. The assessor must control the launch, ensure the intended interpreter and wheel are used, and keep both conditions' setup comparable. No real participants or observations are produced by these commands.
