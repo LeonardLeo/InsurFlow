@@ -105,5 +105,52 @@ class LiveCaseCheckTests(unittest.TestCase):
                 conn.return_value.close.assert_called_once()
 
 
+    def test_scratch_preview_owns_disposable_server_lifecycle(self):
+        from insurflow.evaluation_live_check import scratch_preview
+        with patch("insurflow.workspace.make_server") as factory, \
+                patch("insurflow.evaluation_live_check.Thread") as thread, \
+                patch("insurflow.evaluation_live_check.check_workspace",
+                      return_value={"status": "plan_matched"}) as check:
+            server = factory.return_value.__enter__.return_value
+            server.server_port = 12345
+            case = {**self.case, "customers": 1000, "seed": 42}
+            result = scratch_preview(case)
+            factory.assert_called_once_with(customers=1000, seed=42, port=0,
+                                            audit_db=":memory:", calculation_cache=False)
+            thread.assert_called_once_with(target=server.serve_forever, daemon=True)
+            thread.return_value.start.assert_called_once()
+            check.assert_called_once_with(12345, case, preview=True)
+            server.shutdown.assert_called_once()
+            thread.return_value.join.assert_called_once()
+            factory.return_value.__exit__.assert_called_once()
+            self.assertIs(result["scratch_workspace_closed"], True)
+
+    def test_scratch_server_closed_on_failed_preview(self):
+        from insurflow.evaluation_live_check import scratch_preview
+        case = {**self.case, "customers": 1000, "seed": 42}
+        with patch("insurflow.workspace.make_server") as factory, \
+                patch("insurflow.evaluation_live_check.Thread") as thread, \
+                patch("insurflow.evaluation_live_check.check_workspace",
+                      side_effect=ValueError("mismatch")):
+            server = factory.return_value.__enter__.return_value
+            with self.assertRaisesRegex(ValueError, "mismatch"):
+                scratch_preview(case)
+            server.shutdown.assert_called_once()
+            thread.return_value.join.assert_called_once()
+            factory.return_value.__exit__.assert_called_once()
+
+    def test_cli_modes_are_mutually_exclusive_before_package_access(self):
+        from insurflow.evaluation_live_check import main
+        from contextlib import redirect_stderr
+        from io import StringIO
+        for mode in ([], ["--port", "8090", "--scratch-preview"]):
+            args = ["live-check", "nonexistent", "A", "--expected-commit", "a"*40,
+                    "--expected-wheel-sha256", "b"*64] + mode
+            with self.subTest(mode=mode), patch("sys.argv", args), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as result:
+                    main()
+                self.assertEqual(result.exception.code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
