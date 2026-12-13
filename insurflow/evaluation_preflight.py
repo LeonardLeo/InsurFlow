@@ -60,7 +60,7 @@ def preflight(folder, *, expected_commit=None, expected_wheel_sha256=None):
                            "Source and asset comparison is not bytecode, interpreter or environment attestation.",
                            "Replaying the packaged models is not independent model calibration.",
                            "No participant task, timing or commercial evaluation was performed.",
-                           "Check the live workspace dataset and plan identities before each timed period."]}
+                           "Verify plan identities on self-contained scratch workspaces; check only dataset and empty history before each timed period."]}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
