@@ -66,3 +66,24 @@ All 16 manifest-listed files match their digests and lengths, and the manifest b
 Actual report and selected workspace screenshot review found that the mobile export screenshots could retain horizontal scrolling from the keyboard test, obscuring leading table labels. Independent local Chromium renders of the five archived HTML reports at 320px confirmed zero initial horizontal offset, no document overflow, and 21 successful native keyboard-scroll checks (5+5+4+3+4); fresh screenshots show the initial reading state. The capture script now saves before keyboard interaction, asserts initial offsets and records the number of regions scrolled. It is an acceptance-evidence correction, not a new product feature. CI must validate the revised script. The native Windows workflow now also triggers on this readiness checkpoint; the installed Linux package workflow now retains assessor preflight JSON separately from the manifest-bound candidate. No change to study data, assumptions or the evaluation protocol.
 
 The recovered head remains a reference baseline, not an approved study freeze. This checkpoint deliberately triggers the full workflow set; check actual final-head logs, archives and fresh screenshots before accepting it. Human evaluation, independent security and assistive-technology review remain unmet. Keep the development PR draft and main unchanged. No participants, commercial results, deployment or release authorised.
+
+
+## Round 52 accepted evidence and Round 53 candidate-bound freeze
+
+Exact Round 52 head `4a812fb5b1caa331ca038780c5a058dad5b583f7` passed all six triggered workflows (three push and three PR). Actual push logs show 416 regression tests on each supported Python version, seven Chromium tests, four identical controlled Linux builds with wheel SHA-256 `0a99ee495fa796d8286a0e2a3f3b56b429151e810d00c063c1dbda1e4810529f`, 78 matching installed source/asset files, explicit expected identity checks and successful installed two-case replay with zero participant observations. These results are not complete exact-head Windows or specialist acceptance.
+
+Round 53 independently downloaded and verified these exact push archives from run 48416165351:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| 16341781223, candidate 3.12 | a79a3ecb56de9db28ce462cef53fdd69ff0d9f29eebf80b8951cb50b69dd8d3c |
+| 16341015737, candidate 3.10 | 6cb5df0e5be1a3eee75452c3be1ebd907143fc49345af9946e986bec0330330c |
+| 16341566646, preflight 3.12 | 556aec348caa9aa6f85276f5223ff505952dca436e14059b13e66c6898490171 |
+| 16338729755, preflight 3.10 | 3705febb97342ff43701e698b606bf01af11f9f83105b7af5255181223320b7c |
+| 16340417699, wheel comparison | efc52c48ca6a06e796f12e134893f0c918b53168fc1d67dfff4bbb200eb80053 |
+
+All 32 manifest entries across the two candidates matched digest and size; both manifests bind the exact head. Both preflight JSON files and both installation identity JSON files matched byte-for-byte. A fresh offline local install of the exact 3.12-produced wheel verified the complete inventory, audience contract and all 78 installed package files. No new independent full model replay of this head is claimed; both CI jobs did complete it.
+
+The new evaluation_freeze module binds the intended candidate commit and wheel digest, manifest, candidate-bound preflight, case and launch identities, prospective V2 allocation and separately retained baseline specification to a receipt. It verifies the receipt before bound accounting. The existing V2 accounting and common synthetic case packs are unchanged. Seven regression methods cover receipt round trip, mismatched identities, baseline and protocol changes, preflight changes, candidate tampering and validation. A separate installed CLI smoke test uses four test-only codes, empty attempts and temporary files, and requires changed-baseline rejection. The actual new module source (Git blob `ffa323aec423e4ee97ff3f0f87021ea86b0b6117`) was locally exercised against the downloaded Round 52 candidate and preflight: receipt and empty accounting, both CLI commands, rejection of altered preflight/case/launch identities and invalid or changed baseline inputs. No real protocol, participant or approval was created. Full new regression and package CI are required before accepting this change.
+
+This checkpoint deliberately triggers the full workflow set. The receipt is a consistency control rather than a signature or trusted timestamp. Human evaluation, independent security and assistive-technology assessment, actual approved baseline, recruitment/consent and case equivalence remain outstanding. Keep the PR draft and main unchanged. No deployment or release authorised.
