@@ -36,6 +36,7 @@ jobs:
           cp tests/installed_smoke.py "$RUNNER_TEMP/installed_smoke.py"
           cp tests/installed_source_smoke.py "$RUNNER_TEMP/installed_source_smoke.py"
           cp tests/installed_decision_smoke.py "$RUNNER_TEMP/installed_decision_smoke.py"
+          cp tests/installed_freeze_smoke.py "$RUNNER_TEMP/installed_freeze_smoke.py"
           mkdir -p "$RUNNER_TEMP/evaluation"
           cp dist/*.whl docs/ceo-evaluation.md docs/cto-evaluation.md docs/release-evaluation.md docs/commercial-validation.md docs/evaluation-protocol-v2.md docs/enterprise-design.md docs/decision-register.md docs/calculation-isolation.md docs/evaluation-readiness.md "$RUNNER_TEMP/evaluation/"
           cd "$RUNNER_TEMP"
@@ -54,6 +55,7 @@ jobs:
           wheel_sha="$(sha256sum evaluation/*.whl | cut -d ' ' -f1)"
           insurflow-installed/bin/python -I -m insurflow.evaluation_preflight evaluation --expected-commit "$GITHUB_SHA" --expected-wheel-sha256 "$wheel_sha" > evaluation-preflight.json
           cat evaluation-preflight.json
+          insurflow-installed/bin/python -I installed_freeze_smoke.py evaluation evaluation-preflight.json
       - uses: actions/upload-artifact@v4
         with:
           name: assessor-preflight-${{ matrix.python }}
