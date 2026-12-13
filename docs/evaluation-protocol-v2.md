@@ -11,3 +11,19 @@ The original decision-assembly kit and its V1 analyser remain available. V2 adds
 The period ledger retains every prospectively allocated period, including entirely missing participants, stops, wrong case fingerprints, deviations from assignment, budget overruns, and all reported critical flags. The paired summary is explicitly restricted to complete allocation-consistent pairs within the agreed active time budget. All-attempt counters retain critical flags and distinguish unknown assessment from zero flags. Reviewer time and blinding status are reported by tool; four sequence summaries show planned and eligible counts and descriptive median time reduction. Neither a favourable median nor absence of known critical flags is a commercial pass. Review attrition, case equivalence, blinding failures, uncertainty, and whether the baseline reflects actual approved tooling. No participants have been observed as part of this implementation.
 
 Keep configuration, protocol and observations out of the public repository. This software has no independent evaluator identity verification or signed timestamping.
+
+
+## Candidate-bound freeze receipt
+
+Before using the V2 protocol for an actual evaluation, select an accepted push-built candidate and retain its original archive, full commit and wheel SHA-256 from an independently verified record. Work in a fresh offline environment. Run the installed assessor preflight with both `--expected-commit` and `--expected-wheel-sha256`; save the JSON output privately. Do not rely on the shared version number. The candidate wheel and assessor files must not be distributed to participants as part of the participant pack.
+
+Create a private UTF-8 baseline specification (up to 64 KiB) agreed with the assessor and relevant sponsor before timing. Describe the approved tools and versions, exact workflow, common evidence, orientation, assistance, reviewer rubric, stopping rules and any required authorisations. A nonblank file is not evidence that a baseline has actually been approved. Retain the original document and prospective protocol separately from the editable observation ledger. For the selected candidate, use its installed interpreter:
+
+```sh
+python -m insurflow.evaluation_freeze freeze candidate preflight.json protocol.json baseline.txt freeze.json --expected-commit FULL_COMMIT --expected-wheel-sha256 WHEEL_SHA256
+python -m insurflow.evaluation_freeze account candidate preflight.json protocol.json baseline.txt bound-accounting.json --receipt freeze.json --attempts attempts.json --expected-commit FULL_COMMIT --expected-wheel-sha256 WHEEL_SHA256
+```
+
+Replace the placeholders with the independently checked identities. The freeze command binds the complete manifest, wheel, candidate-bound preflight, two case and launch identities, prospective allocation and baseline file digest. Retain the receipt and digest independently before collecting observations. The account command verifies the same original inputs before invoking the V2 period ledger and labels its result with the freeze ID. If anything changes, stop and document the deviation; never regenerate a receipt to conceal a mid-study change. Output files are exclusive-create, not overwritten.
+
+The receipt is not a signature or trusted timestamp; it cannot authenticate a reviewer, validate an actual baseline's quality, establish case equivalence, or prove the study was prospective. The assessor must separately retain evidence of independent collection, actual live workspace identities, approval, eligibility, consent and grading. The original V2 commands remain available for historical inputs; use the bound procedure for a new evaluation. Installed CI exercises only four test codes, zero observations and temporary files, then rejects a changed test baseline. No human study has taken place.
