@@ -11,6 +11,7 @@ from threading import Thread
 from playwright.sync_api import sync_playwright,expect
 from insurflow.workspace import make_server
 from insurflow.security import Access,new_user
+from insurflow.market_population import PROFILE
 
 GATE="all detected violations in selected tags"
 TASKS={"overview":("summary","book","register"),"diagnosis":("summary","journeys"),
@@ -25,6 +26,7 @@ REQUIRED_STATES.update(("investigation","guided/design","guided/expanded-assumpt
                        "guided/verify","mobile/overview","mobile/recorded-register","mobile/sign-in","mobile/viewer-records"))
 EXPORTS=("executive-story","investment-planning","investment-with-pilot","decision-pending","decision-outdated")
 REQUIRED_STATES.update("export/"+name+"/"+size for name in EXPORTS for size in ("desktop","mobile"))
+REQUIRED_STATES.update("market/"+view+"/"+size for view in ("overview","history") for size in ("desktop","mobile"))
 TAGS=["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa","best-practice"]
 
 def export_documents():
@@ -178,6 +180,22 @@ def main():
                     page.get_by_role("button",name="Open decision workbench",exact=True).click();loaded(page)
                     audit(page,"mobile/viewer-records",results)
                     page.close()
+                finally:server.shutdown();thread.join()
+            with make_server(customers=1000,port=0,population_profile=PROFILE) as server:
+                thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+                try:
+                    for size,viewport in (("desktop",{"width":1440,"height":1000}),("mobile",{"width":320,"height":720})):
+                        page=browser.new_page(viewport=viewport)
+                        page.add_init_script(path=str(args.axe.resolve()))
+                        page.goto(f"http://127.0.0.1:{server.server_port}/");loaded(page)
+                        audit(page,"market/overview/"+size,results)
+                        page.locator("#workspace-focus").select_option("group:history")
+                        panel=page.locator(".market-history")
+                        expect(panel.get_by_role("status")).to_contain_text("dated financial rows",timeout=60000)
+                        panel.get_by_label("Product",exact=True).select_option("motor")
+                        audit(page,"market/history/"+size,results)
+                        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                        page.close()
                 finally:server.shutdown();thread.join()
             audit_exports(browser,args.axe,results,args.output.parent/"report-accessibility-artifacts")
             browser.close()

@@ -30,6 +30,10 @@ def test_market_population_dashboard():
                     expect(page.locator(".operating-metrics")).to_contain_text(f'{data["service_events"]:,}')
                     expect(page.locator(".operating-metrics")).to_contain_text("historical premium anchors only")
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    expect(page.locator(".population-strip")).to_be_visible()
+                    expect(page.locator(".operating-metrics .metric")).to_have_count(4)
+                    if width==1440:
+                        assert page.locator(".executive-review>.priority-panel").bounding_box()["y"] < height*.75
                     page.screenshot(path=str(out/f"market-75000-{width}.png"),full_page=True)
                     assert not history_requests
                     page.locator("#workspace-focus").select_option("group:history")
@@ -39,6 +43,18 @@ def test_market_population_dashboard():
                     expect(panel).to_contain_text(f'{h["totals"]["charges"]:,}')
                     expect(panel).to_contain_text(f'{h["totals"]["settled"]:,}')
                     expect(panel).to_contain_text("Later receipts and claim outcomes are invented")
+                    expect(panel).to_contain_text(f'{h["totals"]["renewal_terms"]:,}')
+                    picker=panel.get_by_label("Product",exact=True)
+                    expect(picker).to_have_value("all")
+                    monthly=panel.get_by_role("region",name="Monthly movement detail table")
+                    expect(monthly.locator("tbody tr")).to_have_count(24)
+                    for product in ("home","motor"):
+                        picker.select_option(product)
+                        closing=[m for m in h["monthly"] if m["product"]==product][-1]["closing_net_pence"]
+                        expect(monthly.locator("tbody tr").last.locator("td").last).to_have_text(f'£{closing/100:,.2f}')
+                    picker.select_option("all")
+                    closing=h["totals"]["outstanding_pence"]-h["totals"]["credit_pence"]
+                    expect(monthly.locator("tbody tr").last.locator("td").last).to_have_text(f'£{closing/100:,.2f}')
                     assert len(history_requests)==1
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     page.screenshot(path=str(out/f"market-history-75000-{width}.png"),full_page=True)

@@ -130,18 +130,38 @@ function operatingMetrics(d){
  ["Quote conversion",pct(d.quote_conversion.rate),num(d.quote_conversion.count)+" / "+num(d.quote_conversion.eligible)+" quotations"],
  ["Renewal acceptance",pct(d.renewal_acceptance.rate),num(d.renewal_acceptance.count)+" / "+num(d.renewal_acceptance.eligible)+" offers"],
  ["Adjustment referrals",pct(d.adjustment_referrals.rate),num(d.adjustment_referrals.count)+" / "+num(d.adjustment_referrals.eligible)+" adjustments"]];
- if(d.population){rows.unshift(["Customer records",num(d.population.record_counts.customers),num(d.population.policyholders)+" distinct policyholders"],["Servicing cases",num(d.population.servicing_cases),num(d.population.service_events)+" linked synthetic events"],["Multi-policy customers",num(d.population.multi_policy_customers),"Distinct customers with more than one policy"],["Population profile","2024 market-informed","Fictional book; historical premium anchors only"]);}
+ if(d.population){
+  const pop=d.population,strip=node("div",null,"population-strip"),description=node("div",null,"population-description");
+  description.append(node("strong","2024 market-informed population"),node("small","Fictional book; historical premium anchors only"));strip.append(description);
+  for(const [name,value,detail] of [["Customer records",num(pop.record_counts.customers),num(pop.policyholders)+" policyholders"],["Servicing cases",num(pop.servicing_cases),num(pop.service_events)+" linked events"],["Multi-policy customers",num(pop.multi_policy_customers),"Distinct customers"]]){
+   const item=node("div",null,"population-stat");item.append(node("span",name),node("strong",value),node("small",detail));strip.append(item);
+  }
+  p.append(strip);
+ }
  for(const [name,value,denominator] of rows){const m=node("div",null,"metric");m.append(node("span",name),node("strong",value),node("small",denominator,"metric-denominator"));p.append(m);}
  return p;
 }
+function historyTimeline(d){
+ const p=node("section",null,"panel history-timeline"),control=node("div",null,"history-filter"),lab=node("label","Product"),select=node("select"),out=node("div");
+ select.id="history-product";lab.htmlFor=select.id;
+ for(const [value,name] of [["all","All products"],["home","Home"],["motor","Motor"]]){const option=node("option",name);option.value=value;select.append(option);}
+ control.append(lab,select);p.append(node("h2","Monthly financial movements"),node("p","Signed charge and receipt flows by effective date. Net closing balances combine outstanding obligations and credits; they are not arrears.","note"),control,out);
+ function render(){
+  const fields=["charge_pence","receipt_pence","failed_attempts","recoveries","claims_reported","claims_settled","payout_pence","opening_net_pence","closing_net_pence"],groups=new Map();
+  for(const m of d.monthly){if(select.value!=="all"&&m.product!==select.value)continue;let row=groups.get(m.month);if(!row){row={month:m.month};for(const field of fields)row[field]=0;groups.set(m.month,row);}for(const field of fields)row[field]+=m[field];}
+  const rows=[...groups.values()].sort((a,b)=>a.month.localeCompare(b.month));
+  out.replaceChildren(plot("Net closing balance · last six months",rows.slice(-6).map(r=>[r.month,r.closing_net_pence/100]),money),table("Monthly movement detail",["Month","Net charges","Receipts","Failed attempts","Recoveries","Claims reported","Claims settled","Payouts","Closing net"],rows.map(r=>[r.month,moneyExact(r.charge_pence/100),moneyExact(r.receipt_pence/100),num(r.failed_attempts),num(r.recoveries),num(r.claims_reported),num(r.claims_settled),moneyExact(r.payout_pence/100),moneyExact(r.closing_net_pence/100)])));
+ }
+ select.addEventListener("change",render);render();return p;
+}
 function historicalScenario(){
  const p=node("section",null,"panel market-history"),status=node("p","Select this task to calculate the fictional history.","note"),out=node("div");
- status.setAttribute("role","status");p.append(node("h2","Fictional payment and claims history"),node("p","Separate scenario for original policy terms. This is not the projected renewal ledger or observed cash.","note"),status,out);
+ status.setAttribute("role","status");p.append(node("h2","Fictional payment and claims history"),node("p","Separate scenario for original policy terms and hypothetical accepted renewals. This is not the projected renewal ledger or observed cash.","note"),status,out);
  let loading=false,loaded=false;
  p.ensureLoaded=async()=>{
   if(loading||loaded)return;loading=true;status.textContent="Calculating fictional transaction and claim history…";out.setAttribute("aria-busy","true");
   try{const response=await fetch("/api/market-history"),d=await response.json();if(!response.ok)throw Error(d.error||"Request failed");const t=d.totals;
-   out.replaceChildren(metrics([["Instalment charges",num(t.charges)],["Failed attempts",num(t.failed_attempts)],["Recovered payments",num(t.recoveries)],["Claims settled",num(t.settled)]]),table("Scenario outcomes by product",["Product","Charges","Failed attempts","Receipts","Uncollected balance","Claims reported","Settled claims","Settled payouts"],Object.entries(d.by_product).map(([k,v])=>[label(k),num(v.charges),num(v.failed_attempts),num(v.receipts),moneyExact(v.outstanding_pence/100),num(v.reported_claims),num(v.settled),moneyExact(v.payout_pence/100)])),node("p",d.boundary,"note"));
+   out.replaceChildren(metrics([["Net charges",moneyExact(t.billed_pence/100)],["Receipts",moneyExact(t.collected_pence/100)],["Uncollected obligations",moneyExact(t.outstanding_pence/100)],["Settled payouts",moneyExact(t.payout_pence/100)]]),node("p",num(t.charges)+" charge entries · "+num(t.renewal_terms)+" hypothetical renewal terms · "+num(t.amendment_charges)+" amendment charges · "+num(t.cancellation_charges)+" cancellation adjustments · "+num(t.settled)+" claims settled · "+moneyExact(t.credit_pence/100)+" credits (not refunds).","note"),table("Scenario outcomes by product",["Product","Charge entries","Failed attempts","Recoveries","Uncollected obligations","Claims reported","Settled claims","Settled payouts"],Object.entries(d.by_product).map(([k,v])=>[label(k),num(v.charges),num(v.failed_attempts),num(v.recoveries),moneyExact(v.outstanding_pence/100),num(v.reported_claims),num(v.settled),moneyExact(v.payout_pence/100)])),historyTimeline(d),node("p",d.boundary,"note"));
    status.textContent="Scenario as of "+d.as_of+". "+num(t.payment_rows)+" dated financial rows.";loaded=true;
   }catch(err){status.textContent="History unavailable: "+err.message+". Re-select this task to retry.";}
   finally{loading=false;out.setAttribute("aria-busy","false");}

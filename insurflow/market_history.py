@@ -8,51 +8,17 @@ from pathlib import Path
 import random
 from .interchange import check_book
 from .snapshot import manifest_for
+from .market_history_terms import term_rows, successor
 
-SCHEMA = "insurflow-market-history-v1"
+SCHEMA = "insurflow-market-history-v2"
 AS_OF = "2025-12-31"
 MOTOR_PAID_MEAN = 490000  # ABI 2024 private motor paid-claim average, historical anchor.
 HOME_PAID_MEAN = 350000  # Illustrative only; not an industry statistic.
 MOTOR_SOURCE = "https://www.abi.org.uk/media-hub/news-post/motor-claims-hit-record-117-billion-in-2024"
 
 
-def payment_history(policy, payments, cutoff, seed):
-    """Original-term charges and synthetic receipts; preserve source first attempts."""
-    start, end, scheduled = (date.fromisoformat(policy[k]) for k in ("start", "end", "scheduled_end"))
-    span = (scheduled-start).days
-    premium = policy["annual_premium_pence"]
-    earned = premium*(end-start).days//span
-    due = []
-    for i in range(12):
-        when = start+timedelta(days=span*i//12)
-        if when >= end:
-            break
-        due.append((when, premium//12+(premium%12 if i==11 else 0)))
-    adjustment = earned-sum(v for _,v in due)
-    rng = random.Random(f"{seed}:payments:{policy['id']}")
-    stressed = any(r["status"]=="failed" for r in payments)
-    for i,(when, amount) in enumerate(due):
-        if when > cutoff:
-            break
-        iid = f"{policy['id']}-H{i+1:02d}"
-        def row(event_id, at, kind, value, origin):
-            return {"id":event_id,"policy_id":policy["id"],"product":policy["product"],"invoice_id":iid,
-                    "date":str(at),"kind":kind,"amount_pence":value,"origin":origin}
-        charge = amount+(adjustment if i==len(due)-1 else 0)
-        yield row(iid, when, "charge", charge, "generated_schedule")
-        if i==0:
-            for payment in payments:
-                at = date.fromisoformat(payment["date"])
-                if at<=cutoff:
-                    yield row(payment["id"], at, "failed" if payment["status"]=="failed" else "recovery" if "retry_of" in payment else "receipt", payment["amount_pence"], "original_synthetic_source")
-            continue
-        # Later payment behaviour is an explicit fictional scenario, not a projection of all-paid receipts.
-        fail = rng.random()<(.22 if stressed else .045)
-        recovered = rng.random()<(.62 if stressed else .86)
-        retry_at = when+timedelta(days=rng.randint(2,14))
-        yield row(iid+"-attempt", when, "failed" if fail else "receipt", charge, "supplemental_scenario")
-        if fail and recovered and retry_at<end and retry_at<=cutoff:
-            yield row(iid+"-retry", retry_at, "recovery", charge, "supplemental_scenario")
+def payment_history(policy, payments, cutoff, seed, *, adjustments=()):
+    yield from term_rows(policy, payments, cutoff, seed, adjustments=adjustments)
 
 
 def claim_history(policy, claim, cutoff, seed):
@@ -81,15 +47,21 @@ def report(book, as_of=AS_OF, seed=42, *, emit=None):
     source_id = manifest_for(book)["snapshot_id"]
     payments = defaultdict(list)
     claims = defaultdict(list)
+    adjustments = defaultdict(list)
+    offers = {r["policy_id"]:r for r in book["renewals"]}
+    for row in book["adjustments"]:
+        adjustments[row["policy_id"]].append(row)
     for row in book["payments"]:
         payments[row["policy_id"]].append(row)
     for row in book["claims"]:
         claims[row["policy_id"]].append(row)
     def blank():
-        return dict(payment_rows=0,charges=0,original_payment_rows=0,supplemental_payment_rows=0,failed_attempts=0,
+        return dict(payment_rows=0,charges=0,renewal_terms=0,renewal_payment_rows=0,amendment_charges=0,cancellation_charges=0,original_payment_rows=0,supplemental_payment_rows=0,failed_attempts=0,
                     receipts=0,recoveries=0,billed_pence=0,collected_pence=0,outstanding_pence=0,credit_pence=0,
                     reported_claims=0,open=0,declined=0,accepted_pending=0,settled=0,payout_pence=0)
     groups = {p:blank() for p in ("home","motor")}
+    monthly = defaultdict(lambda: dict(charge_pence=0,receipt_pence=0,failed_attempts=0,recoveries=0,
+                                       claims_reported=0,claims_settled=0,payout_pence=0))
     h = sha256()
     def publish(table, row):
         raw = json.dumps({"table":table,"row":row},sort_keys=True,separators=(",",":"),allow_nan=False)
@@ -99,26 +71,42 @@ def report(book, as_of=AS_OF, seed=42, *, emit=None):
     h.update(json.dumps([SCHEMA,source_id,as_of,seed],separators=(",",":")).encode()+b"\n")
     for p in book["policies"]:
         totals = groups[p["product"]]
-        billed=collected=0
-        for row in payment_history(p,payments[p["id"]],cutoff,seed):
-            publish("payment_history",row)
-            totals["payment_rows"]+=1
-            kind,amount=row["kind"],row["amount_pence"]
-            if kind=="charge":
-                totals["charges"]+=1
-                billed+=amount
-            else:
-                totals["original_payment_rows" if row["origin"]=="original_synthetic_source" else "supplemental_payment_rows"]+=1
-                if kind=="failed":
-                    totals["failed_attempts"]+=1
+        original = payment_history(p,payments[p["id"]],cutoff,seed,adjustments=adjustments[p["id"]])
+        offer=offers.get(p["id"])
+        renewed=successor(p,offer,seed)
+        terms=[original]
+        if renewed and renewed["start"]<=as_of:
+            totals["renewal_terms"]+=1
+            terms.append(term_rows(renewed,[],cutoff,seed,offer_id=offer["id"]))
+        for term in terms:
+            billed=collected=0
+            for row in term:
+                publish("payment_history",row)
+                totals["payment_rows"]+=1
+                totals["renewal_payment_rows"]+=int(row["renewal_offer_id"] is not None)
+                month=monthly[(row["product"],row["date"][:7])]
+                kind,amount=row["kind"],row["amount_pence"]
+                if kind=="charge":
+                    totals["charges"]+=1
+                    billed+=amount
+                    month["charge_pence"]+=amount
+                    totals["amendment_charges"]+=int(row["origin"]=="generated_amendment_adjustment")
+                    totals["cancellation_charges"]+=int(row["origin"]=="generated_cancellation_adjustment")
                 else:
-                    totals["receipts"]+=1
-                    totals["recoveries"]+=int(kind=="recovery")
-                    collected+=amount
-        totals["billed_pence"]+=billed
-        totals["collected_pence"]+=collected
-        totals["outstanding_pence"]+=max(0,billed-collected)
-        totals["credit_pence"]+=max(0,collected-billed)
+                    totals["original_payment_rows" if row["origin"]=="original_synthetic_source" else "supplemental_payment_rows"]+=1
+                    if kind=="failed":
+                        totals["failed_attempts"]+=1
+                        month["failed_attempts"]+=1
+                    else:
+                        totals["receipts"]+=1
+                        totals["recoveries"]+=int(kind=="recovery")
+                        collected+=amount
+                        month["receipt_pence"]+=amount
+                        month["recoveries"]+=int(kind=="recovery")
+            totals["billed_pence"]+=billed
+            totals["collected_pence"]+=collected
+            totals["outstanding_pence"]+=max(0,billed-collected)
+            totals["credit_pence"]+=max(0,collected-billed)
         for c in claims[p["id"]]:
             row=claim_history(p,c,cutoff,seed)
             if row is None:
@@ -127,6 +115,11 @@ def report(book, as_of=AS_OF, seed=42, *, emit=None):
             totals["reported_claims"]+=1
             totals[row["status"]]+=1
             totals["payout_pence"]+=row["payout_pence"]
+            monthly[(p["product"],row["reported_date"][:7])]["claims_reported"]+=1
+            if row["status"]=="settled":
+                month=monthly[(p["product"],row["settled_date"][:7])]
+                month["claims_settled"]+=1
+                month["payout_pence"]+=row["payout_pence"]
     totals={k:sum(g[k] for g in groups.values()) for k in blank()}
     for g in [totals,*groups.values()]:
         if g["billed_pence"]-g["collected_pence"]!=g["outstanding_pence"]-g["credit_pence"]:
@@ -134,9 +127,24 @@ def report(book, as_of=AS_OF, seed=42, *, emit=None):
         if g["reported_claims"]!=sum(g[s] for s in ("open","declined","accepted_pending","settled")):
             raise ValueError("Claim status totals do not reconcile")
         g["mean_settled_payout_pence"]=g["payout_pence"]/g["settled"] if g["settled"] else None
-    return {"schema":SCHEMA,"source_snapshot_id":source_id,"history_id":h.hexdigest(),"as_of":as_of,"seed":seed,
+    months=[]
+    balances=defaultdict(int)
+    observed_months=sorted({month for _,month in monthly})
+    for product,month in ((p,m) for p in groups for m in observed_months):
+        flow=monthly[(product,month)]
+        opening=balances[product]
+        balances[product]+=flow["charge_pence"]-flow["receipt_pence"]
+        months.append(dict(product=product,month=month,opening_net_pence=opening,closing_net_pence=balances[product],**flow))
+    for product,g in groups.items():
+        rows=[m for m in months if m["product"]==product]
+        for field,key in (("charge_pence","billed_pence"),("receipt_pence","collected_pence"),("failed_attempts","failed_attempts"),("recoveries","recoveries"),("claims_reported","reported_claims"),("claims_settled","settled"),("payout_pence","payout_pence")):
+            if sum(m[field] for m in rows)!=g[key]:
+                raise ValueError("Monthly history does not reconcile: "+field)
+        if balances[product]!=g["outstanding_pence"]-g["credit_pence"]:
+            raise ValueError("Monthly closing balance does not reconcile")
+    return {"schema":SCHEMA,"monthly":months,"source_snapshot_id":source_id,"history_id":h.hexdigest(),"as_of":as_of,"seed":seed,
             "totals":totals,"by_product":groups,"motor_paid_claim_anchor_pence":MOTOR_PAID_MEAN,"motor_anchor_source":MOTOR_SOURCE,
-            "boundary":"Generated historical scenario, original policy terms only. Later receipts and claim outcomes are invented, not source observations. Motor paid-claim mean anchor is historical ABI 2024; home severity and all behavioural rates are illustrative. No actual cash, reserves, amendment repricing, renewal transactions or regulatory value measure is established."}
+            "boundary":"Generated historical scenario, original terms and one hypothetical accepted successor. Later receipts and claim outcomes are invented, not source observations. Signed amendment and cancellation charges use fictional contract rules on their effective dates. Motor paid-claim mean anchor is historical ABI 2024; home severity and all behavioural rates are illustrative. No actual cash, refunds, renewal claims, reserves or regulatory value measure is established."}
 
 
 def main():

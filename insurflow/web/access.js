@@ -55,7 +55,7 @@ function startAccess(){new MutationObserver(applyRole).observe(document.getEleme
 // Named task groups retain every specialist panel without forcing a long report.
 const workspacePreferences=new Map();
 const workspaceSections={
- overview:[["summary","Operating review","Understand the book and identify the next investigation."],["book","Book and retention","Inspect payment and conversion evidence."],["register","Recorded decisions","Inspect current evidence blockers and review status for recent investigations."],["history","Fictional payment and claims history","Inspect the supplemental original-term transaction and claim scenario."]],
+ overview:[["summary","Operating review","Understand the book and identify the next investigation."],["book","Book and retention","Inspect payment and conversion evidence."],["register","Recorded decisions","Inspect current evidence blockers and review status for recent investigations."],["history","Fictional payment and claims history","Inspect dated original and hypothetical renewal transactions, amendments and claim outcomes."]],
  diagnosis:[["summary","Failure review","Compare recorded failure categories and their workload."],["journeys","Journey explorer","Inspect observed activity sequences and transitions."]],
  linked:[["summary","Servicing outcomes","Review the selected product and customer cohort."],["monitor","Historical change","Compare equal historical windows and investigate changes."],["policy","Policy investigation","Inspect individual linked policy records and timelines."]],
  decisions:[["summary","Compare interventions","Compare conditional capacity value and resolution outcomes."],["evidence","Decision dossier","Build and preserve a selected intervention's supporting evidence."]],

@@ -67,7 +67,7 @@ For a large-scale, market-informed demonstration (75,000 customer records by def
 python -m insurflow.workspace --demo --population-profile uk-market-2024-v1 --audit-db :memory:
 ```
 
-Use `--customers 50000` for the minimum large-scale test. See [market population and scaling](docs/market-population.md) for sources, boundaries and verification. The small legacy profile remains available for reproducible fixed tests. The market overview's Fictional payment and claims history task separately generates original-term instalment attempts, recoveries and claim outcomes on demand. Export its dated synthetic rows with `python -m insurflow.market_history --customers 75000 --output market-history.jsonl`; keep them separate from the original source and projected renewal ledger.
+Use `--customers 50000` for the minimum large-scale test. See [market population and scaling](docs/market-population.md) for sources, boundaries and verification. The small legacy profile remains available for reproducible fixed tests. The market overview's Fictional payment and claims history task separately generates original and hypothetical successor-term instalments, signed effective-date amendments/cancellations, recoveries, monthly movements and original-term claim outcomes on demand. The V2 history is distinct from the previous V1 scenario; credits are not refunds. Export its dated synthetic rows with `python -m insurflow.market_history --customers 75000 --output market-history.jsonl`; keep them separate from the original source and projected renewal ledger.
 
 
 ```sh

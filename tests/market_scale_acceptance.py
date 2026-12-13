@@ -47,7 +47,7 @@ def check(customers):
             with ThreadPoolExecutor(max_workers=4) as pool:
                 repeated = list(pool.map(get, ROUTES[:4]*3))
             assert all(item[1] == reports[route][1] for route,item in zip(ROUTES[:4]*3,repeated))
-            # Inspect the supplementary original-term history without altering the source ledger.
+            # Inspect the supplementary effective-date history without altering the source ledger.
             history = get("/api/market-history")
             h = history[0]
             totals = h["totals"]
@@ -56,6 +56,17 @@ def check(customers):
             assert totals["payment_rows"] == totals["charges"] + totals["original_payment_rows"] + totals["supplemental_payment_rows"]
             assert totals["billed_pence"]-totals["collected_pence"] == totals["outstanding_pence"]-totals["credit_pence"]
             assert totals["reported_claims"] == sum(totals[k] for k in ("open","declined","accepted_pending","settled"))
+            assert h["schema"] == "insurflow-market-history-v2"
+            assert totals["renewal_terms"] > 0 and totals["renewal_payment_rows"] > 0
+            assert totals["amendment_charges"] > 0 and totals["cancellation_charges"] > 0
+            for product, group in h["by_product"].items():
+                months = [m for m in h["monthly"] if m["product"] == product]
+                assert months and months[0]["opening_net_pence"] == 0
+                assert all(a["closing_net_pence"] == b["opening_net_pence"] for a,b in zip(months, months[1:]))
+                assert all(m["opening_net_pence"]+m["charge_pence"]-m["receipt_pence"] == m["closing_net_pence"] for m in months)
+                assert months[-1]["closing_net_pence"] == group["outstanding_pence"]-group["credit_pence"]
+                assert sum(m["payout_pence"] for m in months) == group["payout_pence"]
+                assert sum(m["claims_reported"] for m in months) == group["reported_claims"]
             assert get("/api/market-history")[1] == history[1]
             # Full-population modelling, not just precomputed summary reads.
             decision = get("/api/decisions")
