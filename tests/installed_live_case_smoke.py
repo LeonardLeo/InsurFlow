@@ -28,12 +28,19 @@ for name, case in cases.items():
             wrong = "A" if name == "B" else "B"
             rejection = subprocess.run(command + [wrong] + args, capture_output=True, text=True)
             assert rejection.returncode != 0 and "dataset identity differs" in rejection.stderr
+            conflict = subprocess.run(command + [name] + args + ["--scratch-preview"],
+                                      capture_output=True, text=True)
+            assert conflict.returncode == 2
             preview = json.loads(subprocess.check_output(
-                command + [name] + args + ["--scratch-preview"], text=True))
+                command + [name] + flags + ["--scratch-preview"], text=True))
+            assert preview["scratch_workspace_closed"] is True
             assert preview["status"] == "plan_matched"
             assert preview["dataset_id"] == case["dataset_id"]
             assert preview["plan_evidence_id"] == case["plan_id"]
             assert preview["participant_observations"] == 0
+            # The still-running timed server is independent of the preview server.
+            after = json.loads(subprocess.check_output(command + [name] + args, text=True))
+            assert after == cold
         finally:
             server.shutdown()
             worker.join()
