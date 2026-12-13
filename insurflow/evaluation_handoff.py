@@ -67,19 +67,16 @@ Use this same format for both workflows. Do not name the tool in this note. No r
         (private/"attempts.json").write_text("[]\n",encoding="utf-8")
         (private/"START.md").write_text("""# Assessor-only setup
 
-Keep this archive private. Share only participant-kit.zip with participants, and do not include tool identity in the submitted note. There are no observations or frozen participants in this package.
+Keep this archive private. Share only participant-kit.zip with participants. Preserve the original complete candidate unchanged; extract assessor working files into a separate private directory. There are no observations or frozen participants in this package.
 
-0. From the complete extracted candidate run python -m insurflow.evaluation_preflight . using the candidate interpreter. This replays both fixed case packs; no timings or observations are generated. Start a fresh demo for each assigned seed using its printed command. Confirm dataset and plan evidence identities against the assigned case before timing; stop setup if they differ. Give both conditions equivalent orientation and common precomputed evidence. Keep the assessor references and setup output private.
+1. Select the accepted push-built candidate, independently check its archive digest, commit and wheel digest, and install offline in a fresh environment. Run the installed preflight with both expected identities and retain its JSON output. Follow evaluation-protocol-v2.md in the complete candidate for the exact commands.
+2. Agree the approved baseline workflow and versions, common evidence, orientation, assistance, case equivalence, eligibility, consent, sample size and stopping rules. Write the private baseline specification and prospective configuration, then generate protocol.json with evaluation_protocol freeze.
+3. Run evaluation_freeze freeze with the candidate, preflight, protocol, baseline document and independently checked commit/wheel identities. Retain the original receipt and inputs separately from attempts.json.
+4. Before timing, use evaluation_live_check --scratch-preview on a disposable demo for each case. Verify both dataset and plan identities. Discard the scratch workspace because previewing may warm caches. Start a fresh demo with the assigned seed and in-memory history for each timed period; run the dataset-only live check (omit --scratch-preview) before starting the clock. Stop setup on mismatch. Record the plan evidence identity produced by the timed task; never prewarm the timed workspace to obtain it.
+5. Give both conditions equivalent orientation and common precomputed evidence. Record actual periods, stops, deviations and critical flags in attempts.json. Grade neutral notes without tool identity where practical; document blinding failures.
+6. After collection, use evaluation_freeze account with the same original inputs, retained receipt and actual attempts. Do not use unbound accounting for a new study. Review the entire ledger, attrition, reviewer effort and critical flags before interpreting the compliant paired subset.
 
-1. Confirm the baseline workflow, case equivalence, consent, proposed hurdles and prospective sample size. Fill in protocol-configuration.json with coded participants, time budget, equivalent orientation and assistance. The case digests are already populated.
-2. Freeze the prospective configuration using the installed package:
-   python -m insurflow.evaluation_protocol freeze protocol-configuration.json protocol.json
-3. Keep the frozen digest independently. Record actual periods and all stops, deviations and critical flags in attempts.json, using evaluation-protocol-v2.md. Grade the neutral notes with the rubric and reference files; document blinding failures.
-4. After collecting observations:
-   python -m insurflow.evaluation_protocol account protocol.json attempts.json accounting.json
-5. Review the full ledger, attrition, reviewer effort and critical flags before interpreting the compliant paired subset.
-
-Do not populate missing observations or report a commercial pass from synthetic fixtures. The cases have equivalent structure but their empirical equivalence is unverified. The separate archives reduce accidental disclosure; they are not an access-control system.
+Do not populate missing observations or infer commercial success from synthetic fixtures. The receipt detects inconsistent inputs but is not a signature, timestamp or proof of independent collection. Live checks do not attest the serving process. Case equivalence and human evaluation remain unverified. Archive separation is not an access-control system.
 """,encoding="utf-8")
         write_archive(public,folder/names[0],PARTICIPANT)
         write_archive(private,folder/names[1],ASSESSOR)
