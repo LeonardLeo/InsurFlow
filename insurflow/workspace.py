@@ -42,6 +42,8 @@ from .scenario import Intervention
 from .ledger import summary as ledger_report
 from .market_population import PROFILE, MAX_CUSTOMERS, generate_population, generate_servicing, population_summary
 from .market_history import report as market_history_report
+from .market_risk import report as market_risk_report
+from .market_projections import MarketProjectionDesk
 from .linked import generate_linked, service_summary, policy_detail
 from .verification import simulate_pilot
 from .audit import AuditStore, dataset_identity
@@ -70,17 +72,20 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
     overview=analyse_book(imported)
     if market:
         overview["population"]=population_summary(imported,records)
-    contracts=portfolio_projection(imported)
-    billing=portfolio_rebilling(imported)
-    billing_index={r["policy_id"]:r for r in billing["reports"]}
+    projection_desk=MarketProjectionDesk(imported,calculation_cache) if market else None
+    if not market:
+        contracts=portfolio_projection(imported)
+        billing=portfolio_rebilling(imported)
+        billing_index={r["policy_id"]:r for r in billing["reports"]}
     registry_revision=getattr(adapter,"registry_revision",None)
     if registry_revision is not None and registry_revision!=snapshot["snapshot_id"]:
         raise ValueError("Pinned registry revision does not match imported source")
     package_id=getattr(adapter,"package_id",None)
     source_adapter={"kind":"registry" if registry_revision is not None else "portable_file" if package_id is not None else "local_http" if isinstance(adapter,HttpSource) else "memory" if isinstance(adapter,MemorySource) else "custom_synthetic","package_id":package_id}
     # Immutable source: calculate this projection once rather than on every read.
-    ledger=ledger_report(imported)
-    contract_index={r['policy_id']:r for r in contracts['reports']}
+    if not market:
+        ledger=ledger_report(imported)
+        contract_index={r['policy_id']:r for r in contracts['reports']}
     policy_index={p['id']:p for p in imported['policies']}
     diagnosis=diagnose(records)
     diagnosis['journeys']=discover(Event(**{f.name:r[f.name] for f in fields(Event)}) for r in records)
@@ -380,6 +385,16 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                         status,payload=503,{"error":str(exc)}
                     except ValueError as exc:
                         status,payload=422,{"error":str(exc)}
+            elif u.path=="/api/market-risk":
+                if not market or u.query:
+                    status,payload=422,{"error":"Select a generated market population without query parameters"}
+                else:
+                    try:
+                        payload=calculations.calculate("market-risk",{},lambda _:market_risk_report(imported,seed=seed,cases=customers))
+                    except CalculationBusy as exc:
+                        status,payload=503,{"error":str(exc)}
+                    except ValueError as exc:
+                        status,payload=422,{"error":str(exc)}
             elif u.path=="/api/priorities":
                 payload={**priority_report,"dataset_id":dataset_id}
             elif u.path=="/api/evidence":
@@ -462,17 +477,21 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if set(q)-{"policy_id","date"} or any(len(v)!=1 for v in q.values()) or ("date" in q and "policy_id" not in q):
                         raise ValueError("Invalid contract query")
                     if "policy_id" in q:
-                        r=contract_index.get(q["policy_id"][0])
+                        r=projection_desk.contract(q["policy_id"][0]) if market else contract_index.get(q["policy_id"][0])
                         if r is None:
                             raise ValueError("Unknown policy")
                         payload={**r,"policy":policy_index[r["policy_id"]]}
                         if "date" in q:
                             payload["state_on_date"]=state_on(r,q["date"][0])
+                    elif market:
+                        payload=projection_desk.summary("contracts")
                     else:
                         ordered=sorted(contracts["reports"],key=lambda r:(not bool(r["adjustments"]),-abs(r["net_adjustment_pence"]),r["policy_id"]))
                         payload={"totals":contracts["totals"],"limitations":contracts["limitations"],
                                  "preview":[{"policy_id":r["policy_id"],"versions":len(r["versions"]),
                                     "adjustments":len(r["adjustments"]),"net_adjustment_pence":r["net_adjustment_pence"]} for r in ordered[:30]]}
+                except CalculationBusy as exc:
+                    status,payload=503,{"error":str(exc)}
                 except (ValueError,TypeError) as exc:
                     status,payload=422,{"error":str(exc)}
             elif u.path=="/api/rebilling":
@@ -481,12 +500,16 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                     if set(q)-{"policy_id"} or any(len(v)!=1 for v in q.values()):
                         raise ValueError("Invalid rebilling query")
                     if "policy_id" in q:
-                        payload=billing_index.get(q["policy_id"][0])
+                        payload=projection_desk.rebill(q["policy_id"][0]) if market else billing_index.get(q["policy_id"][0])
                         if payload is None:
                             raise ValueError("Unknown policy")
+                    elif market:
+                        payload=projection_desk.summary("rebilling")
                     else:
                         ordered=sorted(billing["reports"],key=lambda r:(not bool(r["revisions"]),-abs(r["net_adjustment_pence"]),r["policy_id"]))
                         payload={"totals":billing["totals"],"preview":[{"policy_id":r["policy_id"],"net_adjustment_pence":r["net_adjustment_pence"],"amendments":len(r["revisions"])} for r in ordered[:30]]}
+                except CalculationBusy as exc:
+                    status,payload=503,{"error":str(exc)}
                 except ValueError as exc:
                     status,payload=422,{"error":str(exc)}
             elif u.path=="/api/temporal-billing":
@@ -498,8 +521,11 @@ def make_server(customers=1000, seed=42, port=8090, audit_db=":memory:", source=
                 except ValueError as exc:
                     status,payload=422,{"error":str(exc)}
             elif u.path=="/api/ledger":
-                payload={"totals":ledger["totals"],"limitations":ledger["limitations"],
+                try:
+                    payload=projection_desk.summary("ledger") if market else {"totals":ledger["totals"],"limitations":ledger["limitations"],
                          "term_preview":ledger["terms"][:20],"invoice_preview":ledger["invoices"][:30]}
+                except CalculationBusy as exc:
+                    status,payload=503,{"error":str(exc)}
             elif u.path=="/api/joint":
                 try:
                     q=parse_qs(u.query,keep_blank_values=True)

@@ -26,7 +26,7 @@ REQUIRED_STATES.update(("investigation","guided/design","guided/expanded-assumpt
                        "guided/verify","mobile/overview","mobile/recorded-register","mobile/sign-in","mobile/viewer-records"))
 EXPORTS=("executive-story","investment-planning","investment-with-pilot","decision-pending","decision-outdated")
 REQUIRED_STATES.update("export/"+name+"/"+size for name in EXPORTS for size in ("desktop","mobile"))
-REQUIRED_STATES.update("market/"+view+"/"+size for view in ("overview","history") for size in ("desktop","mobile"))
+REQUIRED_STATES.update("market/"+view+"/"+size for view in ("overview","history","risk") for size in ("desktop","mobile"))
 TAGS=["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa","best-practice"]
 
 def export_documents():
@@ -194,6 +194,10 @@ def main():
                         expect(panel.get_by_role("status")).to_contain_text("dated financial rows",timeout=60000)
                         panel.get_by_label("Product",exact=True).select_option("motor")
                         audit(page,"market/history/"+size,results)
+                        page.locator("#workspace-focus").select_option("group:risk")
+                        panel=page.locator(".market-risk")
+                        expect(panel.get_by_role("status")).to_contain_text("reported claims",timeout=60000)
+                        audit(page,"market/risk/"+size,results)
                         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                         page.close()
                 finally:server.shutdown();thread.join()

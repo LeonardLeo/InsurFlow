@@ -20,6 +20,8 @@ def test_market_population_dashboard():
                     page.on("pageerror", lambda e: errors.append(str(e)))
                     base = f"http://127.0.0.1:{server.server_port}"
                     history_requests=[]
+                    risk_requests=[]
+                    page.on("request",lambda r:risk_requests.append(r.url) if "/api/market-risk" in r.url else None)
                     page.on("request",lambda r:history_requests.append(r.url) if "/api/market-history" in r.url else None)
                     page.goto(base)
                     expect(page.locator("#status")).to_have_text("Report loaded.",timeout=60000)
@@ -35,7 +37,7 @@ def test_market_population_dashboard():
                     if width==1440:
                         assert page.locator(".executive-review>.priority-panel").bounding_box()["y"] < height*.75
                     page.screenshot(path=str(out/f"market-75000-{width}.png"),full_page=True)
-                    assert not history_requests
+                    assert not history_requests and not risk_requests
                     page.locator("#workspace-focus").select_option("group:history")
                     panel=page.locator(".market-history")
                     expect(panel.get_by_role("status")).to_contain_text("dated financial rows",timeout=120000)
@@ -58,6 +60,18 @@ def test_market_population_dashboard():
                     assert len(history_requests)==1
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     page.screenshot(path=str(out/f"market-history-75000-{width}.png"),full_page=True)
+                    assert not risk_requests
+                    page.locator("#workspace-focus").select_option("group:risk")
+                    risk_panel=page.locator(".market-risk")
+                    expect(risk_panel.get_by_role("status")).to_contain_text("reported claims",timeout=120000)
+                    r=page.request.get(base+"/api/market-risk",timeout=120000).json()
+                    expect(risk_panel.get_by_role("region",name="Claims by category table").locator("tbody tr")).to_have_count(10)
+                    expect(risk_panel.get_by_role("region",name="Paired demand scenarios table").locator("tbody tr")).to_have_count(12)
+                    expect(risk_panel).to_contain_text(f'£{r["claims"]["totals"]["case_reserve_pence"]/100:,.2f}')
+                    expect(risk_panel).to_contain_text("no IBNR")
+                    assert len(risk_requests)==1
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    page.screenshot(path=str(out/f"market-risk-75000-{width}.png"),full_page=True)
                     assert not errors, errors
                     page.close()
                 browser.close()
