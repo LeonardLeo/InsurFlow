@@ -161,12 +161,13 @@ function historyTimeline(d){
  const p=node("section",null,"panel history-timeline"),control=node("div",null,"history-filter"),lab=node("label","Product"),select=node("select"),out=node("div");
  select.id="history-product";lab.htmlFor=select.id;
  for(const [value,name] of [["all","All products"],["home","Home"],["motor","Motor"]]){const option=node("option",name);option.value=value;select.append(option);}
- control.append(lab,select);p.append(node("h2","Monthly financial movements"),node("p","Signed charge and receipt flows by effective date. Net closing balances combine outstanding obligations and credits; they are not arrears.","note"),control,out);
+ const chart=node("details"),summary=node("summary","View closing balance chart"),chartBody=node("div");chart.append(summary,chartBody);control.append(lab,select);p.append(node("h2","Monthly financial movements"),node("p","Signed charge and receipt flows by effective date. Net closing balances combine outstanding obligations and credits; they are not arrears.","note"),control,out,chart);
  function render(){
   const fields=["charge_pence","receipt_pence","failed_attempts","recoveries","claims_reported","claims_settled","payout_pence","opening_net_pence","closing_net_pence"],groups=new Map();
   for(const m of d.monthly){if(select.value!=="all"&&m.product!==select.value)continue;let row=groups.get(m.month);if(!row){row={month:m.month};for(const field of fields)row[field]=0;groups.set(m.month,row);}for(const field of fields)row[field]+=m[field];}
   const rows=[...groups.values()].sort((a,b)=>a.month.localeCompare(b.month));
-  out.replaceChildren(plot("Net closing balance · last six months",rows.slice(-6).map(r=>[r.month,r.closing_net_pence/100]),money),marketPagedTable("Monthly movement detail",["Month","Net charges","Receipts","Failed attempts","Recoveries","Claims reported","Claims settled","Payouts","Closing net"],rows.map(r=>[r.month,moneyExact(r.charge_pence/100),moneyExact(r.receipt_pence/100),num(r.failed_attempts),num(r.recoveries),num(r.claims_reported),num(r.claims_settled),moneyExact(r.payout_pence/100),moneyExact(r.closing_net_pence/100)])));
+  chartBody.replaceChildren(plot("Net closing balance · last six months",rows.slice(-6).map(r=>[r.month,r.closing_net_pence/100]),money));
+  out.replaceChildren(marketPagedTable("Monthly movement detail",["Month","Net charges","Receipts","Failed attempts","Recoveries","Claims reported","Claims settled","Payouts","Closing net"],rows.map(r=>[r.month,moneyExact(r.charge_pence/100),moneyExact(r.receipt_pence/100),num(r.failed_attempts),num(r.recoveries),num(r.claims_reported),num(r.claims_settled),moneyExact(r.payout_pence/100),moneyExact(r.closing_net_pence/100)])));
  }
  select.addEventListener("change",render);render();return p;
 }
