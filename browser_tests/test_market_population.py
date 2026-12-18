@@ -49,12 +49,18 @@ def test_market_population_dashboard():
                     picker=panel.get_by_label("Product",exact=True)
                     expect(picker).to_have_value("all")
                     monthly=panel.get_by_role("region",name="Monthly movement detail table")
-                    expect(monthly.locator("tbody tr")).to_have_count(24)
+                    expect(monthly.locator("tbody tr")).to_have_count(8)
+                    def last_month():
+                        panel.get_by_role("button",name="Next",exact=True).click()
+                        panel.get_by_role("button",name="Next",exact=True).click()
+                        expect(panel.locator(".market-pagination")).to_contain_text("17–24 of 24")
                     for product in ("home","motor"):
                         picker.select_option(product)
+                        last_month()
                         closing=[m for m in h["monthly"] if m["product"]==product][-1]["closing_net_pence"]
                         expect(monthly.locator("tbody tr").last.locator("td").last).to_have_text(f'£{closing/100:,.2f}')
                     picker.select_option("all")
+                    last_month()
                     closing=h["totals"]["outstanding_pence"]-h["totals"]["credit_pence"]
                     expect(monthly.locator("tbody tr").last.locator("td").last).to_have_text(f'£{closing/100:,.2f}')
                     assert len(history_requests)==1
@@ -65,8 +71,22 @@ def test_market_population_dashboard():
                     risk_panel=page.locator(".market-risk")
                     expect(risk_panel.get_by_role("status")).to_contain_text("reported claims",timeout=120000)
                     r=page.request.get(base+"/api/market-risk",timeout=120000).json()
-                    expect(risk_panel.get_by_role("region",name="Claims by category table").locator("tbody tr")).to_have_count(10)
-                    expect(risk_panel.get_by_role("region",name="Paired demand scenarios table").locator("tbody tr")).to_have_count(12)
+                    sections=risk_panel.get_by_label("Analysis section")
+                    for section,title,total in (("1","Claims by category",10),("2","Monthly reported-case reserve movements",len(r["claims"]["monthly"])),("3","Paired demand scenarios",12)):
+                        sections.select_option(section)
+                        region=risk_panel.get_by_role("region",name=title+" table")
+                        count=0
+                        while True:
+                            count+=region.locator("tbody tr").count()
+                            assert region.locator("tbody tr").count()<=8
+                            next_button=risk_panel.get_by_role("button",name="Next",exact=True)
+                            if next_button.is_disabled():break
+                            next_button.click()
+                        assert count==total
+                    sections.select_option("0")
+                    assert risk_panel.locator("tbody tr").count()==2
+                    assert risk_panel.locator(".metric strong").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1)")
+                    assert page.evaluate("document.documentElement.scrollHeight < 3000")
                     expect(risk_panel).to_contain_text(f'£{r["claims"]["totals"]["case_reserve_pence"]/100:,.2f}')
                     expect(risk_panel).to_contain_text("no IBNR")
                     assert len(risk_requests)==1
