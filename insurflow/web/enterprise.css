@@ -128,3 +128,14 @@
 .enterprise .history-filter{display:flex;align-items:center;gap:10px;margin:12px 0}.enterprise .history-filter label{font-weight:650;color:var(--plum)}.enterprise .history-filter select{max-width:100%;min-width:0;color:var(--ink);background:var(--white);border:1px solid var(--line)}.enterprise .history-timeline .panel{padding:12px;margin-top:12px}.enterprise .history-timeline .tablewrap{max-width:100%}
 @media(max-width:1050px){.enterprise .population-strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.enterprise .population-description{grid-column:1/-1}.enterprise .population-stat:nth-child(2){border-left:0;padding-left:0}}
 @media(max-width:480px){.enterprise .population-strip{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:8px}.enterprise .population-stat{padding-left:8px}.enterprise .population-stat:nth-child(4){grid-column:1/-1;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:6px}.enterprise .population-stat strong{font-size:18px}.enterprise .history-filter{flex-wrap:wrap}}
+
+/* Exact market amounts need room, not broken digits or clipped values. */
+.enterprise .market-risk .metrics,.enterprise .market-history .metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.enterprise .market-risk .metric strong,.enterprise .market-history .metric strong{font-size:clamp(18px,1.8vw,25px);font-variant-numeric:tabular-nums;letter-spacing:-.5px;white-space:nowrap;overflow-wrap:normal}
+.enterprise .market-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0 12px;font-size:12px;color:var(--muted)}
+.enterprise .market-pagination button{min-height:40px;padding:7px 12px}
+.enterprise .market-pagination button:disabled{opacity:.55;cursor:default}
+.enterprise .market-sections,.enterprise .market-paged{min-width:0}
+.enterprise .market-sections label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.enterprise .market-sections select{max-width:100%}
+@media(max-width:480px){.enterprise .market-risk .metrics,.enterprise .market-history .metrics{grid-template-columns:minmax(0,1fr)}.enterprise .market-risk .metric strong,.enterprise .market-history .metric strong{font-size:22px}}
