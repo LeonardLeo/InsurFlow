@@ -1,0 +1,65 @@
+name: Native Windows package acceptance
+on:
+  push:
+    paths:
+      - 'insurflow/**'
+      - 'tests/*smoke.py'
+      - 'pyproject.toml'
+      - 'docs/evaluation-readiness.md'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10','3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install build==1.2.2.post1 setuptools==75.8.2 wheel==0.45.1
+      - name: Build with fixed source timestamp
+        shell: pwsh
+        run: |
+          $env:SOURCE_DATE_EPOCH = (git show -s --format=%ct HEAD).Trim()
+          $env:PYTHONHASHSEED = '0'
+          python -m build --wheel --no-isolation
+
+      - name: Isolated native installation and verification
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $envdir = Join-Path $env:RUNNER_TEMP 'insurflow-installed'
+          python -m venv $envdir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $py = Join-Path $envdir 'Scripts\python.exe'
+          $wheel = (Get-ChildItem dist\*.whl | Select-Object -First 1).FullName
+          & $py -m pip install --no-deps $wheel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item insurflow/installed_identity.py (Join-Path $env:RUNNER_TEMP 'installed_identity_check.py')
+          Copy-Item tests/installed_smoke.py,tests/installed_source_smoke.py,tests/windows_installed_smoke.py $env:RUNNER_TEMP
+          Set-Location $env:RUNNER_TEMP
+          $identity = & $py -I installed_identity_check.py $wheel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $identity | Set-Content -Encoding utf8 installed-identity.json
+          $identity
+          foreach ($script in @('installed_smoke.py','installed_source_smoke.py','windows_installed_smoke.py')) {
+            & $py -I $script
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $py -I -m insurflow.demo --story --output windows-story.json --html windows-story.html
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-acceptance-${{ matrix.python }}
+          path: |
+            ${{ runner.temp }}/installed-identity.json
+            ${{ runner.temp }}/installed-source-acceptance.json
+            ${{ runner.temp }}/windows-story.json
+            ${{ runner.temp }}/windows-story.html

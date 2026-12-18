@@ -1,0 +1,25 @@
+name: Routing sensitivity evidence
+on:
+  push:
+    paths:
+      - 'docs/evaluation-readiness.md'
+      - 'insurflow/routing_sensitivity.py'
+      - 'insurflow/workforce.py'
+      - 'insurflow/staffing.py'
+      - '.github/workflows/routing.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sensitivity:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m insurflow.routing_sensitivity --output routing-sensitivity.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: routing-sensitivity
+          path: routing-sensitivity.json

@@ -1,0 +1,17 @@
+# Local access and evidence governance
+
+## Modes and roles
+
+The command-line workspace requires either --demo or --access-config. Demo is unauthenticated and uses unsealed evidence. Programmatic make_server remains demo by default for backward-compatible local tests. Secure and demo databases are deliberately separated; a legacy unsealed database cannot be silently adopted, and a sealed database cannot be opened in demo mode. Back up the credential file and secure database separately. Unix file permissions are checked; Windows owners must restrict file ACLs themselves.
+
+Credentials are created interactively with per-account random salts and PBKDF2-HMAC-SHA256 (600,000 iterations). Passwords are never stored in plaintext. The local process issues opaque random session tokens, retains token hashes in memory, and expires sessions after one hour. Sign-out revokes the token. Restart invalidates all sessions. Ten failed attempts in a rolling minute trigger a local global login limit. This is not distributed rate limiting.
+
+All secure API routes require authentication except the session check, login and logout. Secure requests reject unexpected Host headers. POST additionally requires exactly one matching loopback Origin and JSON content. Cookies are HttpOnly and SameSite=Strict. They are not Secure cookies because the prototype is intentionally local HTTP; do not deploy it to a network. Viewers can read analytical GET reports (including their query-based filters) but cannot submit POST modelling or recording requests. Analysts can preview and record. Reviewers can preview and record reviews, not create the evidence being reviewed. The server checks permissions independently of disabled UI controls. Reviewers cannot review their own investment record even if account roles have changed. A positive review requires a matched supplied-pilot record with all retained decision checks met. The result is only a candidate for further review, never authorisation to deploy.
+
+## Keyed history
+
+Every new secure investigation records the authenticated author and role. A keyed HMAC-SHA256 seal covers the stored identifier, timestamp, dataset, kind, status, exact payload, author, role and previous seal. The seal and record are committed together in a SQLite writer transaction; duplicate evidence retains its original author. The store verifies the entire chain before reading or recording. A modified payload, changed author, missing interior record, missing seal or wrong key causes rejection. Legacy evidence is not given retroactive attribution.
+
+A separately retained checkpoint contains an entry count and chain head. Matching it against the current verified prefix detects truncation before that checkpoint or replacement of its history. An untrusted or recently regenerated checkpoint establishes nothing about earlier history. Without a trusted external checkpoint, deleting a complete suffix cannot be detected. Anyone holding the key and database can forge a chain. Key custody, rotation, independent timestamping, backup and retention policies remain outstanding.
+
+The system is a local synthetic research prototype. It does not provide production TLS, SSO, multi-factor authentication, enterprise account administration, verified identity, distributed rate limits or a regulatory audit service. Do not upload real insurance records, credentials or personal data. Review notes are not a substitute for a formal approval process.
