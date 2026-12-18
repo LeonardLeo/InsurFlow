@@ -40,7 +40,7 @@ def test_market_population_dashboard():
                     assert not history_requests and not risk_requests
                     page.locator("#workspace-focus").select_option("group:history")
                     panel=page.locator(".market-history")
-                    expect(panel.get_by_role("status")).to_contain_text("dated financial rows",timeout=120000)
+                    expect(panel.locator(":scope > p[role=status]")).to_contain_text("dated financial rows",timeout=120000)
                     h=page.request.get(base+"/api/market-history",timeout=120000).json()
                     expect(panel).to_contain_text(f'{h["totals"]["charges"]:,}')
                     expect(panel).to_contain_text(f'{h["totals"]["settled"]:,}')
@@ -65,11 +65,13 @@ def test_market_population_dashboard():
                     expect(monthly.locator("tbody tr").last.locator("td").last).to_have_text(f'£{closing/100:,.2f}')
                     assert len(history_requests)==1
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    assert panel.locator(".metric strong").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1)")
+                    assert page.evaluate("document.documentElement.scrollHeight < 3000")
                     page.screenshot(path=str(out/f"market-history-75000-{width}.png"),full_page=True)
                     assert not risk_requests
                     page.locator("#workspace-focus").select_option("group:risk")
                     risk_panel=page.locator(".market-risk")
-                    expect(risk_panel.get_by_role("status")).to_contain_text("reported claims",timeout=120000)
+                    expect(risk_panel.locator(":scope > p[role=status]")).to_contain_text("reported claims",timeout=120000)
                     r=page.request.get(base+"/api/market-risk",timeout=120000).json()
                     sections=risk_panel.get_by_label("Analysis section")
                     for section,title,total in (("1","Claims by category",10),("2","Monthly reported-case reserve movements",len(r["claims"]["monthly"])),("3","Paired demand scenarios",12)):
@@ -83,6 +85,8 @@ def test_market_population_dashboard():
                             if next_button.is_disabled():break
                             next_button.click()
                         assert count==total
+                        page.screenshot(path=str(out/f"market-risk-section-{section}-{width}.png"),full_page=True)
+                        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     sections.select_option("0")
                     assert risk_panel.locator("tbody tr").count()==2
                     assert risk_panel.locator(".metric strong").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1)")
