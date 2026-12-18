@@ -141,6 +141,22 @@ function operatingMetrics(d){
  for(const [name,value,denominator] of rows){const m=node("div",null,"metric");m.append(node("span",name),node("strong",value),node("small",denominator,"metric-denominator"));p.append(m);}
  return p;
 }
+// Keep detailed market tables bounded while preserving every source row.
+function marketPagedTable(title,headers,rows){
+ const p=node("section",null,"market-paged"),controls=node("div",null,"market-pagination"),prev=node("button","Previous","secondary-action"),next=node("button","Next","secondary-action"),status=node("span"),body=node("div");
+ const size=8;let page=0;const pages=Math.max(1,Math.ceil(rows.length/size));
+ prev.type=next.type="button";status.setAttribute("role","status");
+ function render(){const start=page*size;body.replaceChildren(table(title,headers,rows.slice(start,start+size)));status.textContent=rows.length? (start+1)+"–"+Math.min(start+size,rows.length)+" of "+rows.length:"0 rows";prev.disabled=page===0;next.disabled=page>=pages-1;}
+ prev.addEventListener("click",()=>{if(page>0){page--;render();if(prev.disabled)next.focus();}});next.addEventListener("click",()=>{if(page<pages-1){page++;render();if(next.disabled)prev.focus();}});
+ controls.append(prev,status,next);p.append(body,controls);render();return p;
+}
+function marketSections(items){
+ const p=node("section",null,"market-sections"),controls=node("div",null,"history-filter"),labelEl=node("label","Analysis section"),select=node("select"),body=node("div");
+ labelEl.append(select);controls.append(labelEl);p.append(controls,body);
+ items.forEach(([name],i)=>{const option=node("option",name);option.value=String(i);select.append(option);});
+ function render(){body.replaceChildren(...items[Number(select.value)][1]());}
+ select.addEventListener("change",render);render();return p;
+}
 function historyTimeline(d){
  const p=node("section",null,"panel history-timeline"),control=node("div",null,"history-filter"),lab=node("label","Product"),select=node("select"),out=node("div");
  select.id="history-product";lab.htmlFor=select.id;
@@ -150,7 +166,7 @@ function historyTimeline(d){
   const fields=["charge_pence","receipt_pence","failed_attempts","recoveries","claims_reported","claims_settled","payout_pence","opening_net_pence","closing_net_pence"],groups=new Map();
   for(const m of d.monthly){if(select.value!=="all"&&m.product!==select.value)continue;let row=groups.get(m.month);if(!row){row={month:m.month};for(const field of fields)row[field]=0;groups.set(m.month,row);}for(const field of fields)row[field]+=m[field];}
   const rows=[...groups.values()].sort((a,b)=>a.month.localeCompare(b.month));
-  out.replaceChildren(plot("Net closing balance · last six months",rows.slice(-6).map(r=>[r.month,r.closing_net_pence/100]),money),table("Monthly movement detail",["Month","Net charges","Receipts","Failed attempts","Recoveries","Claims reported","Claims settled","Payouts","Closing net"],rows.map(r=>[r.month,moneyExact(r.charge_pence/100),moneyExact(r.receipt_pence/100),num(r.failed_attempts),num(r.recoveries),num(r.claims_reported),num(r.claims_settled),moneyExact(r.payout_pence/100),moneyExact(r.closing_net_pence/100)])));
+  out.replaceChildren(plot("Net closing balance · last six months",rows.slice(-6).map(r=>[r.month,r.closing_net_pence/100]),money),marketPagedTable("Monthly movement detail",["Month","Net charges","Receipts","Failed attempts","Recoveries","Claims reported","Claims settled","Payouts","Closing net"],rows.map(r=>[r.month,moneyExact(r.charge_pence/100),moneyExact(r.receipt_pence/100),num(r.failed_attempts),num(r.recoveries),num(r.claims_reported),num(r.claims_settled),moneyExact(r.payout_pence/100),moneyExact(r.closing_net_pence/100)])));
  }
  select.addEventListener("change",render);render();return p;
 }
@@ -166,12 +182,12 @@ function marketRiskPanel(){
    const moneyP=value=>value===null?"Not available":moneyExact(value/100);
    const pctRate=(a,z)=>z?pct(a/z):"Not available";
    out.replaceChildren(metrics([["Alternative settled payouts",moneyP(t.paid_pence)],["Reported-case reserves",moneyP(t.case_reserve_pence)],["Paid plus outstanding reserves",moneyP(t.incurred_pence)],["Reserve stress (+25%)",moneyP(t.stressed_case_reserve_pence)]]),
-    table("Paid severity by product",["Product","Historical anchor","Generated mean","Median","95th percentile"],Object.entries(c.by_product).map(([product,v])=>[label(product),moneyP(d.severity_anchors_pence[product]),moneyP(v.paid_mean_pence),moneyP(v.paid_p50_pence),moneyP(v.paid_p95_pence)])),
-    table("Claims by category",["Product","Category","Reported","Settled","Paid","Case reserve"],c.by_category.map(v=>[label(v.product),label(v.category),num(v.reported),num(v.settled),moneyP(v.paid_pence),moneyP(v.case_reserve_pence)])),
-    plot("Closing reported-case reserves · last six months",series,money),
-    table("Monthly reported-case reserve movements",["Month","Product","Reported","Settled","Paid","Reserve movement","Closing reserve"],c.monthly.map(m=>[m.month,label(m.product),num(m.reported),num(m.settled),moneyP(m.paid_pence),moneyP(m.reserve_change_pence),moneyP(m.closing_reserve_pence)])),
-    node("h2","Correlated servicing demand"),node("p",num(b.groups.all.base.cases)+" fictional cases across "+num(b.distinct_customers)+" distinct customers; "+num(b.repeat_customers)+" repeat customers. Base and stress share demand, digital starts and random draws.","note"),
-    table("Paired demand scenarios",["Cohort","Scenario","Cases","Digital starts","Fallback rate","Contacts","Resolution rate","Handling hours"],Object.entries(b.groups).flatMap(([group,scenarios])=>Object.entries(scenarios).map(([name,v])=>[label(group),label(name),num(v.cases),num(v.digital_starts),pctRate(v.fallbacks,v.digital_starts),num(v.contacts),pctRate(v.resolved,v.cases),num(v.handling_minutes/60)]))),node("p",d.boundary,"note"));
+    marketSections([["Severity summary",()=>[table("Paid severity by product",["Product","Historical anchor","Generated mean","Median","95th percentile"],Object.entries(c.by_product).map(([product,v])=>[label(product),moneyP(d.severity_anchors_pence[product]),moneyP(v.paid_mean_pence),moneyP(v.paid_p50_pence),moneyP(v.paid_p95_pence)]))]],
+    ["Claims categories",()=>[marketPagedTable("Claims by category",["Product","Category","Reported","Settled","Paid","Case reserve"],c.by_category.map(v=>[label(v.product),label(v.category),num(v.reported),num(v.settled),moneyP(v.paid_pence),moneyP(v.case_reserve_pence)]))]],
+    ["Reserve movements",()=>[plot("Closing reported-case reserves · last six months",series,money),
+    marketPagedTable("Monthly reported-case reserve movements",["Month","Product","Reported","Settled","Paid","Reserve movement","Closing reserve"],c.monthly.map(m=>[m.month,label(m.product),num(m.reported),num(m.settled),moneyP(m.paid_pence),moneyP(m.reserve_change_pence),moneyP(m.closing_reserve_pence)]))]],
+    ["Servicing demand",()=>[node("h2","Correlated servicing demand"),node("p",num(b.groups.all.base.cases)+" fictional cases across "+num(b.distinct_customers)+" distinct customers; "+num(b.repeat_customers)+" repeat customers. Base and stress share demand, digital starts and random draws.","note"),
+    marketPagedTable("Paired demand scenarios",["Cohort","Scenario","Cases","Digital starts","Fallback rate","Contacts","Resolution rate","Handling hours"],Object.entries(b.groups).flatMap(([group,scenarios])=>Object.entries(scenarios).map(([name,v])=>[label(group),label(name),num(v.cases),num(v.digital_starts),pctRate(v.fallbacks,v.digital_starts),num(v.contacts),pctRate(v.resolved,v.cases),num(v.handling_minutes/60)])))]]]),node("p",d.boundary,"note"));
    status.textContent="Scenario as of "+d.as_of+". "+num(t.reported)+" reported claims.";loaded=true;
   }catch(err){status.textContent="Scenario unavailable: "+err.message+". Re-select this task to retry.";}
   finally{loading=false;out.setAttribute("aria-busy","false");}
