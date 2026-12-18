@@ -96,7 +96,11 @@ def demand_summary(book, cutoff, seed, cases):
         orientation=rng.choices(ORIENTATIONS,weights=(55,30,15))[0]
         intensity=rng.choices((45,100,350),weights=(55,35,10))[0]
         traits[customer]=(orientation,intensity);traits_count[orientation]+=1
-    candidates=[];weights=[];failed={p['policy_id'] for p in book['payments'] if p['status']=='failed'}
+    candidates=[];weights=[];failed={}
+    for payment in book['payments']:
+        if payment['status']=='failed':
+            pid=payment['policy_id'];day=date.fromisoformat(payment['date'])
+            if pid not in failed or day<failed[pid]:failed[pid]=day
     for p in book['policies']:
         start=date.fromisoformat(p['start']);end=min(date.fromisoformat(p['end']),cutoff+timedelta(days=1))
         exposure=(end-start).days
@@ -110,7 +114,7 @@ def demand_summary(book, cutoff, seed, cases):
         cid=p['customer_id'];orientation,_=traits[cid];customers[cid]+=1
         day=start+timedelta(days=rng.randrange(exposure));month_counts[str(day)[:7]]+=1
         digital=rng.randrange(100)<{'digital_first':85,'mixed':55,'assisted':15}[orientation]
-        winter=day.month in (11,12,1,2); payment=p['id'] in failed
+        winter=day.month in (11,12,1,2); payment=p['id'] in failed and failed[p['id']]<=day
         failure_draw,resolution_draw=rng.randrange(100),rng.randrange(100)
         minutes=rng.randint(6,30)
         for name,extra in (('base',0),('stress',12)):
@@ -129,7 +133,7 @@ def report(book, as_of=AS_OF, seed=42, cases=75000):
     if cutoff>=date.max:raise ValueError('Cutoff exceeds supported range')
     out=dict(schema=SCHEMA,as_of=as_of,seed=seed,source_snapshot_id=manifest_for(book)['snapshot_id'],severity_anchors_pence=ANCHORS,severity_sources=SOURCES,
              claims=claim_summary(book,cutoff,seed),demand=demand_summary(book,cutoff,seed,cases),
-             boundary='Alternative synthetic scenario, not the financial history ledger. Home Q3 2024 and motor full-year 2024 paid-claim anchors; category weights, severity shape, reserves, behavioural traits and stress effects are illustrative. Reported-case reserves only; no IBNR, expenses, reinsurance, actual cash, solvency or empirical calibration. Demand is fictional, not a classification of real customers.')
+             boundary='Alternative synthetic scenario, not the financial history ledger. Home Q3 2024 and motor full-year 2024 paid-claim anchors; category weights, severity shape, reserves, behavioural traits and stress effects are illustrative. Reported-case reserves only; no IBNR, expenses, reinsurance, actual cash, solvency or empirical calibration. Payment failure affects demand only on or after its recorded date; recovery does not erase historical failure exposure. Demand is fictional, not a classification of real customers.')
     out['scenario_id']=fingerprint(out);return out
 
 
